@@ -9,12 +9,14 @@ import android.util.Log;
 
 import com.v7878.zygisk.ZygoteLoader;
 
+import java.io.FileWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 
 /** System-server entrypoint. The adapter is registered with DisplayManagerService directly. */
 public final class ZygoteMain {
     private static final String TAG = "YS-Freeform/ZygoteMain";
+    private static final String LOG_FILE = "/data/adb/ys-freeform.log";
     private static final String DISPLAY_SERVICE = "display";
     private static final String SERVER_DEX = "/data/system/ys_freeform/freeform.dex";
 
@@ -29,20 +31,41 @@ public final class ZygoteMain {
         // ServiceManager.addService interception is unreliable on Android 16 because the
         // framework added new IServiceManager methods. Poll for the display service instead.
         new Thread(() -> {
+            SystemClock.sleep(1000);
             while (true) {
-                IBinder displayBinder = ServiceManager.getService(DISPLAY_SERVICE);
-                if (displayBinder != null) {
-                    try {
-                        initialize(displayBinder);
-                        Log.i(TAG, "Registered YS-Freeform display adapter and Binder service");
-                    } catch (Throwable error) {
-                        Log.e(TAG, "System-server integration failed; freeform stays unavailable", error);
+                try {
+                    IBinder displayBinder = ServiceManager.getService(DISPLAY_SERVICE);
+                    if (displayBinder != null) {
+                        try {
+                            initialize(displayBinder);
+                            log("Registered display adapter and Binder service");
+                        } catch (Throwable error) {
+                            logError("System-server integration failed", error);
+                        }
+                        return;
                     }
-                    return;
+                } catch (Throwable error) {
+                    logError("Waiting for display service", error);
                 }
-                SystemClock.sleep(100);
+                SystemClock.sleep(500);
             }
         }, "YSFreeformInit").start();
+    }
+
+    private static void log(String message) {
+        Log.i(TAG, message);
+        try (FileWriter writer = new FileWriter(LOG_FILE, true)) {
+            writer.write("[YS-Freeform] " + message + "\n");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void logError(String message, Throwable error) {
+        Log.e(TAG, message, error);
+        try (FileWriter writer = new FileWriter(LOG_FILE, true)) {
+            writer.write("[YS-Freeform] ERROR: " + message + ": " + error + "\n");
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void initialize(IBinder displayBinder) throws Exception {
