@@ -16,7 +16,7 @@ import java.lang.reflect.Field;
 /** System-server entrypoint. The adapter is registered with DisplayManagerService directly. */
 public final class ZygoteMain {
     private static final String TAG = "YS-Freeform/ZygoteMain";
-    private static final String LOG_FILE = "/data/adb/ys-freeform.log";
+    private static final String LOG_FILE = "/data/system/ys_freeform/ys-freeform.log";
     private static final String DISPLAY_SERVICE = "display";
     private static final String SERVER_DEX = "/data/system/ys_freeform/freeform.dex";
 
@@ -27,6 +27,8 @@ public final class ZygoteMain {
         if (!ZygoteLoader.PACKAGE_SYSTEM_SERVER.equals(ZygoteLoader.getPackageName())) {
             return;
         }
+
+        log("ZygoteMain started in " + ZygoteLoader.getPackageName());
 
         // ServiceManager.addService interception is unreliable on Android 16 because the
         // framework added new IServiceManager methods. Poll for the display service instead.
