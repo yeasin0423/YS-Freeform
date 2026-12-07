@@ -1,22 +1,22 @@
 package com.ys.freeform.server;
 
 import android.content.Context;
-import android.os.Binder;
 import android.os.Handler;
+import android.os.IBinder;
+import android.os.ServiceManager;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.v7878.zygisk.ZygoteLoader;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** System-server entrypoint. The adapter is registered with DisplayManagerService directly. */
 public final class ZygoteMain {
     private static final String TAG = "YS-Freeform/ZygoteMain";
     private static final String DISPLAY_SERVICE = "display";
     private static final String SERVER_DEX = "/data/system/ys_freeform/freeform.dex";
-    private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
 
     private ZygoteMain() {}
 
@@ -26,28 +26,26 @@ public final class ZygoteMain {
             return;
         }
 
-        try {
-            ServiceManagerProxy.install(new ServiceManagerProxy.Interceptor() {
-                @Override
-                public Binder addService(String name, Binder service) {
-                    if (DISPLAY_SERVICE.equals(name) && INITIALIZED.compareAndSet(false, true)) {
-                        try {
-                            initialize(service);
-                        } catch (Throwable error) {
-                            INITIALIZED.set(false);
-                            Log.e(TAG, "System-server integration failed; freeform stays unavailable", error);
-                        }
+        // ServiceManager.addService interception is unreliable on Android 16 because the
+        // framework added new IServiceManager methods. Poll for the display service instead.
+        new Thread(() -> {
+            while (true) {
+                IBinder displayBinder = ServiceManager.getService(DISPLAY_SERVICE);
+                if (displayBinder != null) {
+                    try {
+                        initialize(displayBinder);
+                        Log.i(TAG, "Registered YS-Freeform display adapter and Binder service");
+                    } catch (Throwable error) {
+                        Log.e(TAG, "System-server integration failed; freeform stays unavailable", error);
                     }
-                    return super.addService(name, service);
+                    return;
                 }
-            });
-            Log.i(TAG, "Installed display-service registration interceptor");
-        } catch (Throwable error) {
-            Log.e(TAG, "Could not install Zygisk service-manager interceptor", error);
-        }
+                SystemClock.sleep(100);
+            }
+        }, "YSFreeformInit").start();
     }
 
-    private static void initialize(Binder displayBinder) throws Exception {
+    private static void initialize(IBinder displayBinder) throws Exception {
         Field enclosingServiceField = displayBinder.getClass().getDeclaredField("this$0");
         enclosingServiceField.setAccessible(true);
         Object displayManagerService = enclosingServiceField.get(displayBinder);
