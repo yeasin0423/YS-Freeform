@@ -12,7 +12,7 @@ public interface IActivityManager extends IInterface {
     int sendIntentSender(IApplicationThread caller, IIntentSender target, IBinder whitelistToken,
             int code, android.content.Intent intent, String resolvedType,
             android.content.IIntentReceiver finishedReceiver, String requiredPermission,
-            Bundle options);
+            Bundle options) throws android.os.RemoteException;
 
     abstract class Stub extends Binder implements IActivityManager {
         public static IActivityManager asInterface(IBinder binder) { throw new RuntimeException("Stub!"); }
