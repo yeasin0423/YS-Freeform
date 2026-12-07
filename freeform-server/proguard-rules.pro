@@ -20,8 +20,8 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
--keepclasseswithmembers class com.libremobileos.freeform.server.Main {
+-keepclasseswithmembers class com.ys.freeform.server.Main {
     public static void main(java.lang.String[]);
 }
 
--keep class com.libremobileos.freeform.server.util.Settings {*;}
+-keep class com.ys.freeform.server.util.Settings {*;}

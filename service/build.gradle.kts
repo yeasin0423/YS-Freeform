@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.libremobileos.freeform"
+    namespace = "com.ys.freeform"
 
     buildFeatures {
         aidl = true

@@ -26,7 +26,7 @@ java_library_static {
     name: "lmofreeform-server",
     libs: ["services.core"],
     srcs: [
-        "java/com/libremobileos/**/*.java",
-        "java/com/libremobileos/**/*.kt",
+        "java/com/ys/**/*.java",
+        "java/com/ys/**/*.kt",
     ]
 }

@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    namespace = "com.libremobileos.freeform.server"
+    namespace = "com.ys.freeform.server"
 
     buildFeatures {
         aidl = true
@@ -34,18 +34,13 @@ dependencies {
 }
 
 zygote {
-    val moduleId = "mi-freeform"
-    val moduleName = "Mi-Freeform"
-    val moduleDescription = "Mi-Freeform"
-    val moduleAuthor = "KindBrave"
-    val moduleEntrypoint = "com.libremobileos.freeform.server.ZygoteMain"
+    val moduleId = "ys-freeform"
+    val moduleName = "YS-Freeform"
+    val moduleDescription = "Standalone YS-Freeform system-server integration"
+    val moduleAuthor = "YS-Freeform contributors"
+    val moduleEntrypoint = "com.ys.freeform.server.ZygoteMain"
 
     packages(ZygoteLoader.PACKAGE_SYSTEM_SERVER)
-
-    riru {
-        id = "riru-$moduleId".replace('-', '_')
-        name = "Riru - $moduleName"
-    }
 
     zygisk {
         id = "zygisk-$moduleId".replace('-', '_')

@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    package="com.libremobileos.freeform"
-    android:sharedUserId="android.uid.system">
+    package="com.ys.freeform">
+
+    <permission
+        android:name="com.ys.permission.START_FREEFORM"
+        android:protectionLevel="signature" />
 
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="com.libremobileos.permission.START_FREEFORM" />
+    <uses-permission android:name="com.ys.permission.START_FREEFORM" />
 
     <application
         android:name=".LMOFreeform"
@@ -17,10 +20,10 @@
 
         <receiver
             android:name=".receiver.StartFreeformReceiver"
-            android:permission="com.libremobileos.permission.START_FREEFORM"
+            android:permission="com.ys.permission.START_FREEFORM"
             android:exported="true" >
             <intent-filter>
-                <action android:name="com.libremobileos.freeform.START_FREEFORM" />
+                <action android:name="com.ys.freeform.START_FREEFORM" />
             </intent-filter>
         </receiver>
     </application>

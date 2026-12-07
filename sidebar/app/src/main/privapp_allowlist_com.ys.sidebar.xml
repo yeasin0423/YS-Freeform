@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="com.ys.sidebar">
+        <permission name="android.permission.INTERACT_ACROSS_USERS"/>
+        <permission name="com.ys.permission.START_FREEFORM"/>
+    </privapp-permissions>
+</permissions>

@@ -33,12 +33,12 @@ android_app {
         "com.google.android.material_material",
     ],
     plugins: ["androidx.room_room-compiler-plugin"],
-    required: ["privapp_allowlist_com.libremobileos.sidebar"],
+    required: ["privapp_allowlist_com.ys.sidebar"],
 }
 
 prebuilt_etc {
-    name: "privapp_allowlist_com.libremobileos.sidebar",
-    src: "privapp_allowlist_com.libremobileos.sidebar.xml",
+    name: "privapp_allowlist_com.ys.sidebar",
+    src: "privapp_allowlist_com.ys.sidebar.xml",
     system_ext_specific: true,
     sub_dir: "permissions",
     filename_from_src: true,

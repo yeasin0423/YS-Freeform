@@ -18,7 +18,7 @@ import android.view.SurfaceControl;
 import java.io.PrintWriter;
 
 import com.android.server.display.feature.DisplayManagerFlags;
-import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
+import com.ys.freeform.ILMOFreeformDisplayCallback;
 
 public class LMOFreeformDisplayAdapter extends DisplayAdapter {
     private static final String TAG = "LMOFreeform/LMOFreeformDisplayAdapter";

@@ -21,5 +21,5 @@
 #-renamesourcefileattribute SourceFile
 
 -keep class * implements android.os.IInterface {*;}
--keep class com.libremobileos.freeform.ui.main.MainActivity
--keep class com.libremobileos.freeform.ui.main.MainActivityKt
+-keep class com.ys.freeform.ui.main.MainActivity
+-keep class com.ys.freeform.ui.main.MainActivityKt

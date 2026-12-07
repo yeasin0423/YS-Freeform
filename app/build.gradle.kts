@@ -7,9 +7,9 @@ plugins {
 }
 
 android {
-    namespace = "com.libremobileos.freeform"
+    namespace = "com.ys.freeform"
     defaultConfig {
-        applicationId = "com.libremobileos.freeform"
+        applicationId = "com.ys.freeform"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
