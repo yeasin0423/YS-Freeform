@@ -17,6 +17,18 @@ log() {
     echo "[YS-Freeform] $*" >> "$LOG"
 }
 
+if [ -f "$MODDIR/zygisk/arm64-v8a.so" ]; then
+    log "Zygisk library present"
+else
+    log "ERROR: Zygisk library missing at $MODDIR/zygisk/arm64-v8a.so"
+fi
+
+if [ -f "$MODDIR/classes.dex" ]; then
+    log "Module classes.dex present"
+else
+    log "ERROR: Module classes.dex missing"
+fi
+
 if [ ! -s /data/system/ys_freeform/freeform.dex ]; then
     log "ERROR: missing system-server dex at /data/system/ys_freeform/freeform.dex"
     exit 1
