@@ -4,8 +4,6 @@ import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.Intent.ACTION_PROFILE_AVAILABLE
-import android.content.Intent.ACTION_PROFILE_UNAVAILABLE
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
@@ -17,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ys.sidebar.bean.AppInfo
+import com.ys.sidebar.service.ServiceViewModel.Companion.PROFILE_AVAILABLE
+import com.ys.sidebar.service.ServiceViewModel.Companion.PROFILE_UNAVAILABLE
 import com.ys.sidebar.utils.Logger
 import com.ys.sidebar.utils.getBadgedIcon
 import com.ys.sidebar.utils.getSidebarFilteredUsers
@@ -74,7 +74,7 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
             runCatching {
                 val info = application.packageManager.getApplicationInfo(packageName, PackageManager.GET_ACTIVITIES)
                 val launchIntent = application.packageManager.getLaunchIntentForPackage(packageName)
-                val userId = user.identifier
+                val userId = user.hashCode()
                 if (!userManager.isSidebarUserAllowed(userId)) {
                     logger.d("onPackageAdded: $packageName userId=$userId not allowed")
                     return
@@ -131,15 +131,13 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
         logger.d("init")
         initAllAppList()
         launcherApps.registerCallback(launcherAppsCallback)
-        appContext.registerReceiverAsUser(
+        appContext.registerReceiver(
             userProfileReceiver,
-            UserHandle.CURRENT,
             IntentFilter().apply {
-                addAction(ACTION_PROFILE_AVAILABLE)
-                addAction(ACTION_PROFILE_UNAVAILABLE)
+                addAction(PROFILE_AVAILABLE)
+                addAction(PROFILE_UNAVAILABLE)
             },
-            null,
-            null
+            Context.RECEIVER_EXPORTED
         )
     }
 

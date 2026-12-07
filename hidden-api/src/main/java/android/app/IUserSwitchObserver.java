@@ -16,5 +16,10 @@ public interface IUserSwitchObserver extends IInterface {
         public static IUserSwitchObserver asInterface(IBinder binder) {
             throw new RuntimeException("Stub!");
         }
+
+        @Override
+        public IBinder asBinder() {
+            return this;
+        }
     }
 }

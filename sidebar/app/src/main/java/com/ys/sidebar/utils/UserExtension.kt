@@ -1,34 +1,20 @@
 package com.ys.sidebar.utils
 
-import android.content.pm.UserInfo
-import android.os.UserHandle
+import android.os.Process
 import android.os.UserManager
 import com.ys.sidebar.bean.SidebarUserInfo
 
 fun UserManager.getSidebarFilteredUsers(): List<SidebarUserInfo> {
-    val myUserId = UserHandle.myUserId()
-    return users
-        .filter { isSidebarUserAllowed(it) }
-        .map { userInfo ->
-            SidebarUserInfo(
-                userInfo.id,
-                userInfo.userHandle,
-                if (userInfo.id != myUserId) {
-                    " (${userInfo.name})"
-                } else {
-                    ""
-                }
-            )
-        }
-}
-
-fun UserManager.isSidebarUserAllowed(userInfo: UserInfo?): Boolean {
-    if (userInfo == null) return false
-    val myUserId = UserHandle.myUserId()
-    // must be either current user or current user's unlocked profile
-    return userInfo.id == myUserId ||
-        (userInfo.profileGroupId == myUserId && !isQuietModeEnabled(userInfo.userHandle))
+    val myUserId = Process.myUserHandle().hashCode()
+    return getUserProfiles().map { handle ->
+        val userId = handle.hashCode()
+        SidebarUserInfo(
+            userId,
+            handle,
+            if (userId != myUserId) " ($userId)" else ""
+        )
+    }
 }
 
 fun UserManager.isSidebarUserAllowed(userId: Int): Boolean =
-    isSidebarUserAllowed(getUserInfo(userId))
+    userId == Process.myUserHandle().hashCode()

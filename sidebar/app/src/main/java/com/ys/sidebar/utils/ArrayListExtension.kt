@@ -21,7 +21,7 @@ fun List<AppInfo>.getInfo(packageName: String, userHandle: UserHandle): AppInfo?
     for (item in this) {
         if (
             item.packageName == packageName &&
-            item.userId == userHandle.identifier) return item
+            item.userId == userHandle.hashCode()) return item
     }
     return null
 }

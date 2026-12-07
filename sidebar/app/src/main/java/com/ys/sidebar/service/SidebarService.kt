@@ -12,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Handler
 import android.os.IBinder
+import android.os.Process
 import android.os.ServiceManager
 import android.os.UserHandle
 import android.view.View
@@ -95,7 +96,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        userId = UserHandle.myUserId()
+        userId = Process.myUserHandle().hashCode()
         if (userId != 0) {
             logger.d("not starting for non-system user $userId")
             stopSelf()

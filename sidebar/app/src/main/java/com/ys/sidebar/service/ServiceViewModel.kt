@@ -8,8 +8,6 @@ import android.app.prediction.AppTarget
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.Intent.ACTION_PROFILE_AVAILABLE
-import android.content.Intent.ACTION_PROFILE_UNAVAILABLE
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -135,7 +133,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
                         val info = application.packageManager.getApplicationInfo(target.packageName, PackageManager.GET_ACTIVITIES)
                         val launchIntent = application.packageManager.getLaunchIntentForPackage(target.packageName)
                         val component = launchIntent!!.component!!
-                        val userId = target.user.identifier
+                        val userId = target.user.hashCode()
                         if (!application.isResizeableActivity(component)) {
                             logger.d("appPredictionCallback: activity is not resizeable, skipped $target")
                             null
@@ -159,10 +157,10 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     private val userProfileReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val user: UserHandle = intent.getParcelableExtra(Intent.EXTRA_USER) ?: return
-            val userId = user.identifier
+            val userId = user.hashCode()
             logger.d("userProfileReceiver received ${intent.action} $user")
             when (intent.action) {
-                ACTION_PROFILE_AVAILABLE -> {
+                PROFILE_AVAILABLE -> {
                     val sidebarApps = repository.getAllSidebarWithoutLiveData() ?: return
                     val newApps = sidebarApps
                         .filter { it.userId == userId }
@@ -177,7 +175,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
                     // add them at the top
                     _sidebarAppList.value = newApps + _sidebarAppList.value
                 }
-                ACTION_PROFILE_UNAVAILABLE -> {
+                PROFILE_UNAVAILABLE -> {
                     _sidebarAppList.value = _sidebarAppList.value
                         .filter { it.userId != userId }
                 }
@@ -201,6 +199,8 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         const val MAX_PREDICTED_APPS = 6
         const val PREDICTION_UI_SURFACE = "hotseat"
         const val KEY_SHOW_PREDICTED_APPS = "sidebar_show_predicted_apps"
+        const val PROFILE_AVAILABLE = "android.intent.action.PROFILE_AVAILABLE"
+        const val PROFILE_UNAVAILABLE = "android.intent.action.PROFILE_UNAVAILABLE"
     }
 
     init {
@@ -263,15 +263,13 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     }
 
     private fun registerUserProfileReceiver() {
-        appContext.registerReceiverAsUser(
+        appContext.registerReceiver(
             userProfileReceiver,
-            UserHandle.CURRENT,
             IntentFilter().apply {
-                addAction(ACTION_PROFILE_AVAILABLE)
-                addAction(ACTION_PROFILE_UNAVAILABLE)
+                addAction(PROFILE_AVAILABLE)
+                addAction(PROFILE_UNAVAILABLE)
             },
-            null,
-            null
+            Context.RECEIVER_EXPORTED
         )
     }
 
