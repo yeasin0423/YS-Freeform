@@ -107,7 +107,16 @@ class FreeformWindow(
         if (YSFreeformServiceHolder.ping()) {
             Log.i(TAG, "FreeformWindow init")
             populateFreeformConfig()
-            handler.post { if (!addFreeformView()) destroy("init:addFreeform failed") }
+            handler.post {
+                runCatching { addFreeformView() }
+                    .onSuccess { added ->
+                        if (!added) runCatching { destroy("init:addFreeform failed") }
+                    }
+                    .onFailure { error ->
+                        Log.e(TAG, "addFreeformView failed", error)
+                        runCatching { destroy("init:addFreeform failed") }
+                    }
+            }
         } else {
             destroy("init:service not running")
             // NOT RUNNING !!!
@@ -129,7 +138,14 @@ class FreeformWindow(
     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
         dlog(TAG, "onSurfaceTextureAvailable width:$width height:$height")
         if (displayId < 0) {
-            YSFreeformServiceHolder.createDisplay(freeformConfig, appConfig, Surface(surfaceTexture), this)
+            runCatching {
+                YSFreeformServiceHolder.createDisplay(
+                    freeformConfig, appConfig, Surface(surfaceTexture), this
+                )
+            }.onFailure { error ->
+                Log.e(TAG, "createDisplay failed", error)
+                runCatching { destroy("onSurfaceTextureAvailable:createDisplay failed") }
+            }
         }
         surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
     }
@@ -149,30 +165,35 @@ class FreeformWindow(
     override fun onDisplayAdd(displayId: Int) {
         Log.i(TAG, "onDisplayAdd displayId=$displayId, $appConfig")
         handler.post {
-            this.displayId = displayId
-            freeformTaskStackListener = FreeformTaskStackListener(displayId, this)
-            SystemServiceHolder.activityTaskManager.registerTaskStackListener(freeformTaskStackListener)
-            if (appConfig.taskId != -1) {
-                dlog(TAG, "moving taskId=${appConfig.taskId} to freeform display")
-                freeformTaskStackListener!!.taskId = appConfig.taskId
-                runCatching {
-                    // TODO: find a new way for this since getTaskDescription was removed in fwb commit a7cae90a991e
-                    // if (SystemServiceHolder.activityTaskManager.getTaskDescription(appConfig.taskId) == null) {
-                    //     throw Exception("stale task")
-                    // }
-                    SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(appConfig.taskId, displayId)
-                }
-                .onFailure { e ->
-                    Log.e(TAG, "failed to move task ${appConfig.taskId}: $e, fallback to startApp")
+            runCatching {
+                this.displayId = displayId
+                freeformTaskStackListener = FreeformTaskStackListener(displayId, this)
+                SystemServiceHolder.activityTaskManager.registerTaskStackListener(freeformTaskStackListener)
+                if (appConfig.taskId != -1) {
+                    dlog(TAG, "moving taskId=${appConfig.taskId} to freeform display")
+                    freeformTaskStackListener!!.taskId = appConfig.taskId
+                    runCatching {
+                        // TODO: find a new way for this since getTaskDescription was removed in fwb commit a7cae90a991e
+                        // if (SystemServiceHolder.activityTaskManager.getTaskDescription(appConfig.taskId) == null) {
+                        //     throw Exception("stale task")
+                        // }
+                        SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(appConfig.taskId, displayId)
+                    }
+                    .onFailure { e ->
+                        Log.e(TAG, "failed to move task ${appConfig.taskId}: $e, fallback to startApp")
+                        startApp()
+                    }
+                } else if (appConfig.userId == -100) {
+                    if (appConfig.pendingIntent == null) destroy("onDisplayAdd:userId=-100, but pendingIntent is null")
+                    else {
+                        YSFreeformServiceHolder.startPendingIntent(appConfig.pendingIntent, displayId)
+                    }
+                } else {
                     startApp()
                 }
-            } else if (appConfig.userId == -100) {
-                if (appConfig.pendingIntent == null) destroy("onDisplayAdd:userId=-100, but pendingIntent is null")
-                else {
-                    YSFreeformServiceHolder.startPendingIntent(appConfig.pendingIntent, displayId)
-                }
-            } else {
-                startApp()
+            }.onFailure { error ->
+                Log.e(TAG, "onDisplayAdd failed", error)
+                runCatching { destroy("onDisplayAdd failed") }
             }
         }
     }
@@ -559,19 +580,25 @@ class FreeformWindow(
     ) {
         Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
-        SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
-        SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
+        runCatching {
+            SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
+        }.onFailure { Log.e(TAG, "unregisterTaskStackListener failed", it) }
+        runCatching {
+            SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
+        }.onFailure { Log.e(TAG, "removeRotationWatcher failed", it) }
         FreeformWindowManager.removeWindow(getFreeformId())
-        unregisterSecureContentListener()
+        runCatching { unregisterSecureContentListener() }
         // A task moving to another display still hangs from this display's hierarchy until the
         // transition finishes, so let that settle before pulling the display out from under it.
         workerHandler.removeCallbacks(releaseDisplayRunnable)
         workerHandler.postDelayed(releaseDisplayRunnable,
             if (delayDisplayRelease) DISPLAY_RELEASE_DELAY_MS else 0)
-        freeformTaskStackListener!!.taskId.let {
-            if (it != -1 && shouldRemoveTask) {
-                Log.i(TAG, "destroy: remove taskId $it again")
-                runCatching { SystemServiceHolder.activityTaskManager.removeTask(it) }
+        val listener = freeformTaskStackListener
+        if (listener != null) {
+            val taskId = listener.taskId
+            if (taskId != -1 && shouldRemoveTask) {
+                Log.i(TAG, "destroy: remove taskId $taskId again")
+                runCatching { SystemServiceHolder.activityTaskManager.removeTask(taskId) }
             }
         }
     }

@@ -16,6 +16,8 @@ import android.view.Surface;
 import android.view.SurfaceControlHidden;
 
 import java.io.PrintWriter;
+import java.lang.reflect.Constructor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.android.server.display.feature.DisplayManagerFlags;
 import com.ys.freeform.IYSFreeformDisplayCallback;
@@ -24,6 +26,8 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
     private static final String TAG = "YS-Freeform/YSFreeformDisplayAdapter";
     // Unique id prefix for freeform displays.
     public static final String UNIQUE_ID_PREFIX = "ys-freeform:";
+    // DisplayAdapter.createMode was removed in Android 16 QPR2, so allocate mode ids locally.
+    private static final AtomicInteger NEXT_DISPLAY_MODE_ID = new AtomicInteger(100000);
 
     private final ArrayMap<IBinder, FreeformDisplayDevice> mFreeformDisplayDevices =
             new ArrayMap<>();
@@ -57,6 +61,26 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
     @Override
     public void registerLocked() {
         super.registerLocked();
+    }
+
+    /**
+     * Android 16 QPR2 removed {@code DisplayAdapter.createMode}. {@code Display.Mode}'s mode-id
+     * constructor is hidden, but system_server is allowed to use it reflectively.
+     */
+    private static Display.Mode buildMode(int width, int height, float refreshRate) {
+        try {
+            Constructor<Display.Mode> constructor = Display.Mode.class.getDeclaredConstructor(
+                    int.class, int.class, int.class, float.class);
+            constructor.setAccessible(true);
+            Display.Mode mode = constructor.newInstance(
+                    NEXT_DISPLAY_MODE_ID.getAndIncrement(), width, height, refreshRate);
+            Log.i(TAG, "Created display mode " + mode.getModeId() + ": "
+                    + width + "x" + height + "@" + refreshRate);
+            return mode;
+        } catch (Throwable error) {
+            throw new IllegalStateException(
+                    "Unable to construct Display.Mode for the freeform display", error);
+        }
     }
 
     /**
@@ -170,7 +194,7 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
             mWidth = width;
             mHeight = height;
             mDensityDpi = density;
-            mMode = createMode(mWidth, mHeight, refreshRate);
+            mMode = buildMode(mWidth, mHeight, refreshRate);
             mCallback = callback;
             mAppToken = appToken;
             mPendingChanges |= PENDING_SURFACE_CHANGE;
@@ -182,7 +206,7 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
                 sendTraversalRequestLocked();
                 mWidth = width;
                 mHeight = height;
-                mMode = createMode(width, height, mRefreshRate);
+                mMode = buildMode(width, height, mRefreshRate);
                 mDensityDpi = densityDpi;
                 mInfo = null;
             }
