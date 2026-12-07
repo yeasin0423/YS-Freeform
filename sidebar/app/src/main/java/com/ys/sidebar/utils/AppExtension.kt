@@ -3,7 +3,6 @@ package com.ys.sidebar.utils
 import android.app.Application
 import android.app.prediction.AppTarget
 import android.content.ComponentName
-import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
 import android.os.Process
@@ -28,7 +27,7 @@ fun Application.isResizeableActivity(component: ComponentName): Boolean {
     return runCatching {
         val info = packageManager.getActivityInfo(component, /* flags */ 0)
         val resizeMode = info.javaClass.getField("resizeMode").getInt(info)
-        resizeMode != ActivityInfo.RESIZE_MODE_UNRESIZEABLE
+        resizeMode != 0
     }.onFailure {
         Log.e(MAIN_TAG, "failed to get activity info for $component: $it")
     }.getOrDefault(false)
