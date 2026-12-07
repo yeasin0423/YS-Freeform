@@ -1,7 +1,5 @@
 package com.ys.freeform.server;
 
-import android.annotation.NonNull;
-import android.annotation.Nullable;
 import android.annotation.SuppressLint;
 import android.os.Binder;
 import android.os.IBinder;
@@ -25,21 +23,19 @@ import java.util.function.BiFunction;
 public final class ServiceManagerProxy {
     private static final String TAG = "ServiceManagerProxy";
 
-    @Nullable
     private final BiFunction<String, Binder, Binder> addServiceFilter;
-    @Nullable
     private final BiFunction<String, IBinder, IBinder> getServiceFilter;
     private boolean installed = false;
 
     private ServiceManagerProxy(
-            @Nullable final BiFunction<String, Binder, Binder> addServiceFilter,
-            @Nullable final BiFunction<String, IBinder, IBinder> getServiceFilter
+            final BiFunction<String, Binder, Binder> addServiceFilter,
+            final BiFunction<String, IBinder, IBinder> getServiceFilter
     ) {
         this.addServiceFilter = addServiceFilter;
         this.getServiceFilter = getServiceFilter;
     }
 
-    public static void install(@NonNull final Interceptor interceptor) throws ReflectiveOperationException {
+    public static void install(final Interceptor interceptor) throws ReflectiveOperationException {
         final Method mGetIServiceManager = ServiceManager.class.getDeclaredMethod("getIServiceManager");
         final Field fSServiceManager = ServiceManager.class.getDeclaredField("sServiceManager");
 
@@ -100,7 +96,6 @@ public final class ServiceManagerProxy {
         fSServiceManager.set(null, proxy);
     }
 
-    @NonNull
     private static ClassLoader getClassLoader() {
         final ClassLoader self = ServiceManagerProxy.class.getClassLoader();
         if (self != null) {
@@ -117,8 +112,7 @@ public final class ServiceManagerProxy {
 
         install(new Interceptor() {
             @Override
-            @Nullable
-            public IBinder getService(@NonNull final String name, final IBinder service) {
+            public IBinder getService(final String name, final IBinder service) {
                 if (getServiceFilter != null) {
                     return getServiceFilter.apply(name, service);
                 }
@@ -127,8 +121,7 @@ public final class ServiceManagerProxy {
             }
 
             @Override
-            @Nullable
-            public Binder addService(@NonNull final String name, final Binder service) {
+            public Binder addService(final String name, final Binder service) {
                 if (addServiceFilter != null) {
                     return addServiceFilter.apply(name, service);
                 }
@@ -153,36 +146,29 @@ public final class ServiceManagerProxy {
     }
 
     public abstract static class Interceptor {
-        @Nullable
-        public IBinder getService(@NonNull final String name, @Nullable final IBinder service) {
+        public IBinder getService(final String name, final IBinder service) {
             return service;
         }
 
-        @Nullable
-        public Binder addService(@NonNull final String name, @Nullable final Binder service) {
+        public Binder addService(final String name, final Binder service) {
             return service;
         }
     }
 
     public static final class Builder {
-        @Nullable
         private BiFunction<String, Binder, Binder> addServiceFilter;
-        @Nullable
         private BiFunction<String, IBinder, IBinder> getServiceFilter;
 
-        @NonNull
-        public Builder setAddServiceFilter(@Nullable final BiFunction<String, Binder, Binder> func) {
+        public Builder setAddServiceFilter(final BiFunction<String, Binder, Binder> func) {
             this.addServiceFilter = func;
             return this;
         }
 
-        @NonNull
-        public Builder setGetServiceFilter(@Nullable final BiFunction<String, IBinder, IBinder> func) {
+        public Builder setGetServiceFilter(final BiFunction<String, IBinder, IBinder> func) {
             this.getServiceFilter = func;
             return this;
         }
 
-        @NonNull
         public ServiceManagerProxy build() {
             BiFunction<String, Binder, Binder> add = addServiceFilter;
             BiFunction<String, IBinder, IBinder> get = getServiceFilter;

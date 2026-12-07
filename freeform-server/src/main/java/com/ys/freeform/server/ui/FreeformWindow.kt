@@ -327,7 +327,7 @@ class FreeformWindow(
     @SuppressLint("WrongConstant")
     private fun addFreeformView(): Boolean {
         dlog(TAG, "addFreeformView")
-        val tmpFreeformLayout = resourceHolder.getLayout(FREEFORM_LAYOUT)!! ?: return false
+        val tmpFreeformLayout = resourceHolder.getLayout(FREEFORM_LAYOUT) ?: return false
         freeformLayout = tmpFreeformLayout
         freeformRootView = resourceHolder.getLayoutChildViewByTag<FrameLayout>(freeformLayout, "freeform_root") ?: return false
         topBarView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "topBarView") ?: return false
@@ -509,6 +509,7 @@ class FreeformWindow(
     /**
      * Runs [action] on the thread that owns this window's views.
      */
+    @Suppress("UNUSED_EXPRESSION")
     fun postOnHandler(action: FreeformWindow.() -> Unit) {
         handler.post { action() }
     }
@@ -516,6 +517,7 @@ class FreeformWindow(
     /**
      * Runs [action] off the window handler, for calls that can block. See [workerThread].
      */
+    @Suppress("UNUSED_EXPRESSION")
     fun postOnWorkerHandler(action: FreeformWindow.() -> Unit) {
         workerHandler.post { action() }
     }

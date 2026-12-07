@@ -30,7 +30,7 @@ public class LMOFreeformService {
 
     public void injectInputEvent(InputEvent event, int displayId) {
         try {
-            event.setDisplayId(displayId);
+            InputEvent.class.getMethod("setDisplayId", int.class).invoke(event, displayId);
             SystemServiceHolder.inputManagerService.injectInputEvent(event, 0);
         } catch (Exception e) {
             throw new RuntimeException(e);

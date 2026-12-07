@@ -11,7 +11,7 @@ import android.util.ArrayMap;
 import android.util.Log;
 import android.view.Display;
 import android.view.DisplayHidden;
-import android.view.DisplayShape;
+import android.view.DisplayShapeHidden;
 import android.view.Surface;
 import android.view.SurfaceControlHidden;
 
@@ -261,7 +261,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
                 mInfo.touch = DisplayDeviceInfo.TOUCH_VIRTUAL;
                 // The display is trusted since it is created by system.
                 mInfo.flags |= FLAG_TRUSTED;
-                mInfo.displayShape = DisplayShape.createDefaultDisplayShape(mInfo.width, mInfo.height, false);
+                mInfo.displayShape = DisplayShapeHidden.createDefaultDisplayShape(mInfo.width, mInfo.height, false);
             }
             return mInfo;
         }
