@@ -31,7 +31,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val logger = Logger(TAG)
     private lateinit var viewModel: ServiceViewModel
     private lateinit var windowManager: WindowManager
-    private lateinit var iActivityManager: IActivityManager
+    private var iActivityManager: IActivityManager? = null
     private lateinit var sharedPrefs: SharedPreferences
     private var userId = 0
     private var serviceStarted = false
@@ -107,13 +107,15 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         logger.d("starting service for user $userId")
         viewModel = ServiceViewModel(application)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        iActivityManager = IActivityManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_SERVICE))
+        iActivityManager = runCatching {
+            IActivityManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_SERVICE))
+        }.getOrNull()
         screenWidth = resources.displayMetrics.widthPixels
         screenHeight = resources.displayMetrics.heightPixels
         sharedPrefs = application.applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
         sharedPrefs.registerOnSharedPreferenceChangeListener(this)
         runCatching {
-            iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
+            iActivityManager?.registerUserSwitchObserver(userSwitchObserver, TAG)
         }.onFailure {
             logger.e("registerUserSwitchObserver unavailable: $it")
         }
@@ -150,7 +152,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
         runCatching {
-            iActivityManager.unregisterUserSwitchObserver(userSwitchObserver)
+            iActivityManager?.unregisterUserSwitchObserver(userSwitchObserver)
         }.onFailure {
             logger.e("unregisterUserSwitchObserver unavailable: $it")
         }
@@ -220,7 +222,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun constrainY(y: Int): Int {
         // Avoid moving sideline into statusbar or navbar region
-        val sbHeight = SystemBarUtils.getStatusBarHeight(this)
+        val sbHeight = runCatching { SystemBarUtils.getStatusBarHeight(this) }.getOrDefault(0)
         val navbarHeight = if (isPortrait) {
             val resId = resources.getIdentifier(
                 "navigation_bar_height", "dimen", "android"
@@ -263,9 +265,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or
                     LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
-            privateFlags = LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS or
-                    LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY or
-                    LayoutParams.PRIVATE_FLAG_SYSTEM_APPLICATION_OVERLAY
             format = PixelFormat.RGBA_8888
             windowAnimations = android.R.style.Animation_Dialog
         }
