@@ -6,10 +6,10 @@ SERVER_LOG=/data/system/ys_freeform/ys-freeform.log
 
 # The system_server entrypoint runs as the system user and must be able to append here.
 mkdir -p /data/system/ys_freeform 2>/dev/null
-touch "$LOG" 2>/dev/null
+: > "$LOG" 2>/dev/null
 chown system:system "$LOG" 2>/dev/null
 chmod 0666 "$LOG" 2>/dev/null
-touch "$SERVER_LOG" 2>/dev/null
+: > "$SERVER_LOG" 2>/dev/null
 chown system:system "$SERVER_LOG" 2>/dev/null
 chmod 0666 "$SERVER_LOG" 2>/dev/null
 

@@ -1,10 +1,9 @@
 package com.ys.freeform.server;
 
 import android.content.Context;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.ServiceManager;
-import android.os.SystemClock;
 import android.util.Log;
 
 import com.v7878.zygisk.ZygoteLoader;
@@ -12,6 +11,8 @@ import com.v7878.zygisk.ZygoteLoader;
 import java.io.FileWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** System-server entrypoint. The adapter is registered with DisplayManagerService directly. */
 public final class ZygoteMain {
@@ -19,6 +20,7 @@ public final class ZygoteMain {
     private static final String LOG_FILE = "/data/system/ys_freeform/ys-freeform.log";
     private static final String DISPLAY_SERVICE = "display";
     private static final String SERVER_DEX = "/data/system/ys_freeform/freeform.dex";
+    private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
 
     private ZygoteMain() {}
 
@@ -30,28 +32,25 @@ public final class ZygoteMain {
 
         log("ZygoteMain started in " + ZygoteLoader.getPackageName());
 
-        // ServiceManager.addService interception is unreliable on Android 16 because the
-        // framework added new IServiceManager methods. Poll for the display service instead.
-        new Thread(() -> {
-            SystemClock.sleep(1000);
-            while (true) {
-                try {
-                    IBinder displayBinder = ServiceManager.getService(DISPLAY_SERVICE);
-                    if (displayBinder != null) {
+        try {
+            ServiceManagerProxy.install(new ServiceManagerProxy.Interceptor() {
+                @Override
+                public Binder addService(String name, Binder service) {
+                    if (DISPLAY_SERVICE.equals(name) && INITIALIZED.compareAndSet(false, true)) {
                         try {
-                            initialize(displayBinder);
+                            initialize(service);
                             log("Registered display adapter and Binder service");
                         } catch (Throwable error) {
                             logError("System-server integration failed", error);
                         }
-                        return;
                     }
-                } catch (Throwable error) {
-                    logError("Waiting for display service", error);
+                    return super.addService(name, service);
                 }
-                SystemClock.sleep(500);
-            }
-        }, "YSFreeformInit").start();
+            });
+            log("Installed display-service registration interceptor");
+        } catch (Throwable error) {
+            logError("Could not install service-manager interceptor", error);
+        }
     }
 
     private static void log(String message) {
@@ -63,14 +62,21 @@ public final class ZygoteMain {
     }
 
     private static void logError(String message, Throwable error) {
-        Log.e(TAG, message, error);
+        Throwable cause = error;
+        while (cause instanceof InvocationTargetException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        Log.e(TAG, message, cause);
         try (FileWriter writer = new FileWriter(LOG_FILE, true)) {
-            writer.write("[YS-Freeform] ERROR: " + message + ": " + error + "\n");
+            writer.write("[YS-Freeform] ERROR: " + message + ": " + cause + "\n");
+            for (StackTraceElement element : cause.getStackTrace()) {
+                writer.write("    at " + element + "\n");
+            }
         } catch (Throwable ignored) {
         }
     }
 
-    private static void initialize(IBinder displayBinder) throws Exception {
+    private static void initialize(Binder displayBinder) throws Exception {
         Field enclosingServiceField = displayBinder.getClass().getDeclaredField("this$0");
         enclosingServiceField.setAccessible(true);
         Object displayManagerService = enclosingServiceField.get(displayBinder);
