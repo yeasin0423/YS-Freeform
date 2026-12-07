@@ -14,6 +14,12 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            keepDebugSymbols += "**/libzygisk_loader.so"
+        }
+    }
+
     buildFeatures {
         aidl = true
     }
