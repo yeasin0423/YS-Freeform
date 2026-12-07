@@ -70,14 +70,14 @@ dependencies {
     implementation(libs.room.ktx)
     implementation(libs.hiddenapibypass)
     implementation(libs.systemuicontroller)
-    implementation(projects.service)
+    implementation(project(":service"))
     implementation(platform(libs.compose.bom))
     implementation(libs.glide)
     implementation(libs.drawablepainter)
     implementation(libs.gson)
     androidTestImplementation(platform(libs.compose.bom))
 
-    compileOnly(projects.hiddenApi)
+    compileOnly(project(":hidden-api"))
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)

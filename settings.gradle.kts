@@ -1,6 +1,3 @@
-//enable projects.x for implementation
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
 pluginManagement {
     repositories {
         gradlePluginPortal()

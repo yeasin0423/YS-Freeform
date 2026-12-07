@@ -70,7 +70,7 @@ dependencies {
     implementation(libs.accompanist.drawablepainter)
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
-    compileOnly(projects.hiddenApi)
+    compileOnly(project(":hidden-api"))
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.espresso.core)
