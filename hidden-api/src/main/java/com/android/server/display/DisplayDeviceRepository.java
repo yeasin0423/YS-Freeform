@@ -1,8 +1,13 @@
 package com.android.server.display;
 
-class DisplayDeviceRepository {
-    public interface Listener {
-        void onDisplayDeviceEventLocked(DisplayDevice device, int event);
-        void onTraversalRequested();
+class DisplayDeviceRepository implements DisplayAdapter.Listener {
+    @Override
+    public void onDisplayDeviceEvent(DisplayDevice device, int event) {
+        throw new RuntimeException("Stub!");
+    }
+
+    @Override
+    public void onTraversalRequested() {
+        throw new RuntimeException("Stub!");
     }
 }

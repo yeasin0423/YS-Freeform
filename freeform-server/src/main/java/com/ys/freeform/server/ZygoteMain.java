@@ -30,6 +30,7 @@ public final class ZygoteMain {
             return;
         }
 
+        truncateLog();
         log("ZygoteMain started in " + ZygoteLoader.getPackageName());
 
         try {
@@ -37,6 +38,7 @@ public final class ZygoteMain {
                 @Override
                 public Binder addService(String name, Binder service) {
                     if (DISPLAY_SERVICE.equals(name) && INITIALIZED.compareAndSet(false, true)) {
+                        log("Display service is being published; initializing system-server integration");
                         try {
                             initialize(service);
                             log("Registered display adapter and Binder service");
@@ -50,6 +52,13 @@ public final class ZygoteMain {
             log("Installed display-service registration interceptor");
         } catch (Throwable error) {
             logError("Could not install service-manager interceptor", error);
+        }
+    }
+
+    private static void truncateLog() {
+        try (FileWriter writer = new FileWriter(LOG_FILE, false)) {
+            writer.write("");
+        } catch (Throwable ignored) {
         }
     }
 
@@ -89,6 +98,7 @@ public final class ZygoteMain {
             throw new IllegalStateException("DisplayManagerService classloader is unavailable");
         }
         classLoader.getClass().getMethod("addDexPath", String.class).invoke(classLoader, SERVER_DEX);
+        log("Loaded " + SERVER_DEX + " into the system_server classloader");
 
         Class<?> dmsClass = classLoader.loadClass("com.android.server.display.DisplayManagerService");
         Object syncRoot = getField(dmsClass, displayManagerService, "mSyncRoot");
@@ -105,7 +115,9 @@ public final class ZygoteMain {
                 logicalDisplayMapper, uiHandler, displayManagerFlags};
         Constructor<?> adapterConstructor = findCompatibleConstructor(adapterClass, constructorArgs);
         Object adapter = adapterConstructor.newInstance(constructorArgs);
+        log("Constructed " + adapterClass.getName() + " via " + adapterConstructor);
         adapterClass.getMethod("registerLocked").invoke(adapter);
+        log("Registered display adapter");
 
         Class<?> freeformServiceClass = classLoader.loadClass(
                 "com.ys.freeform.server.YSFreeformService");

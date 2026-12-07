@@ -11,7 +11,7 @@ abstract class DisplayAdapter {
     public static final int DISPLAY_DEVICE_EVENT_REMOVED = 3;
 
     public DisplayAdapter(DisplayManagerService.SyncRoot syncRoot, Context context,
-            Handler handler, DisplayDeviceRepository listener, String name,
+            Handler handler, Listener listener, String name,
             DisplayManagerFlags featureFlags) {
         throw new RuntimeException("Stub!");
     }
@@ -25,8 +25,13 @@ abstract class DisplayAdapter {
     public static android.view.Display.Mode createMode(int width, int height, float refreshRate) {
         throw new RuntimeException("Stub!");
     }
-    public final void sendDisplayDeviceEventLocked(DisplayDevice device, int event) {
+    protected final void sendDisplayDeviceEventLocked(DisplayDevice device, int event) {
         throw new RuntimeException("Stub!");
     }
-    public final void sendTraversalRequestLocked() { throw new RuntimeException("Stub!"); }
+    protected final void sendTraversalRequestLocked() { throw new RuntimeException("Stub!"); }
+
+    public interface Listener {
+        void onDisplayDeviceEvent(DisplayDevice device, int event);
+        void onTraversalRequested();
+    }
 }

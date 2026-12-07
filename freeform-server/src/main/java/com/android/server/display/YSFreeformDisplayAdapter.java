@@ -38,7 +38,7 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
             DisplayManagerService.SyncRoot syncRoot,
             Context context,
             Handler handler,
-            DisplayDeviceRepository listener,
+            DisplayAdapter.Listener listener,
             LogicalDisplayMapper logicalDisplayMapper,
             Handler uiHandler,
             DisplayManagerFlags featureFlags
