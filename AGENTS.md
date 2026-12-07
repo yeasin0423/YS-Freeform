@@ -9,5 +9,5 @@
 - Root Gradle config currently sets compile/target SDK 34 and min SDK 27; the independent sidebar build sets SDK 34 for all three. Do not claim Android 16 support based only on the intended device/goal; inspect the actual framework integration and record unverified behavior as experimental.
 - Preserve real framework freeform behavior; do not substitute overlay windows. Prefer existing app/service/server functionality and investigate privilege and hook requirements before redesigning runtime integration.
 - Approved target application IDs are `com.ys.freeform` (core) and `com.ys.sidebar` (sidebar). Before changing identifiers, inspect and update all related references consistently; do not rename Android system or third-party packages.
-- No GitHub Actions workflow is present in the repository currently. If adding one, it must compile/package the actual project remotely; keep builds manual and never invoke the workflow yourself.
+- `.github/workflows/build.yml` is the manual remote build. It builds the core app, the Zygisk system-server module, and the sidebar, then packages `YS-Freeform-Magisk.zip` with `scripts/package-module.sh`. Keep builds manual and never invoke the workflow yourself.
 - Commit changes locally for user review when asked; never push. Never change Git identity/config to work around commit issues.
