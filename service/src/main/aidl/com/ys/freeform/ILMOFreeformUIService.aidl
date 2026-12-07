@@ -8,7 +8,6 @@ import android.os.IBinder;
 import com.ys.freeform.ILMOFreeformDisplayCallback;
 
 /** {@hide} */
-@PermissionManuallyEnforced
 interface ILMOFreeformUIService {
     // start freeform in system
     void startAppInFreeform(String packageName, String activityName, int userId, int taskId,

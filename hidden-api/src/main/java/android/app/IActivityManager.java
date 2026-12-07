@@ -7,8 +7,8 @@ import android.os.IBinder;
 import android.os.IInterface;
 
 public interface IActivityManager extends IInterface {
-    void registerUserSwitchObserver(UserSwitchObserver observer, String name);
-    void unregisterUserSwitchObserver(UserSwitchObserver observer);
+    void registerUserSwitchObserver(IUserSwitchObserver observer, String name);
+    void unregisterUserSwitchObserver(IUserSwitchObserver observer);
     int sendIntentSender(IApplicationThread caller, IIntentSender target, IBinder whitelistToken,
             int code, android.content.Intent intent, String resolvedType,
             android.content.IIntentReceiver finishedReceiver, String requiredPermission,

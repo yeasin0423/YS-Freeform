@@ -35,8 +35,7 @@ class FreeformWindow(
     val context: Context,
     private val appConfig: AppConfig,
     val freeformConfig: FreeformConfig
-): TextureView.SurfaceTextureListener, ILMOFreeformDisplayCallback.Stub(), View.OnTouchListener,
-    WindowManagerInternal.DisplaySecureContentListener {
+): TextureView.SurfaceTextureListener, ILMOFreeformDisplayCallback.Stub(), View.OnTouchListener {
 
     var freeformTaskStackListener: FreeformTaskStackListener? = null
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -189,17 +188,61 @@ class FreeformWindow(
             destroy("startApp failed")
     }
 
-    override fun onDisplayHasSecureWindowOnScreenChanged(displayId: Int, hasSecureWindowOnScreen: Boolean) {
-        if (displayId != this.displayId) return;
-        dlog(TAG, "onDisplayHasSecureWindowOnScreenChanged: $hasSecureWindowOnScreen")
-        handler.post {
-            windowParams.flags = if (hasSecureWindowOnScreen) {
-                windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
-            } else {
-                windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+    /**
+     * LibreMobileOS exposes a secure-content listener on WindowManagerInternal. AOSP/GSI does
+     * not, so register it reflectively and simply skip the feature when it is unavailable.
+     */
+    private val secureContentListener: Any? by lazy {
+        runCatching {
+            val listenerClass = Class.forName(
+                "com.android.server.wm.WindowManagerInternal\$DisplaySecureContentListener"
+            )
+            java.lang.reflect.Proxy.newProxyInstance(
+                listenerClass.classLoader,
+                arrayOf(listenerClass)
+            ) { _, method, args ->
+                if (method.name == "onDisplayHasSecureWindowOnScreenChanged" && args != null) {
+                    val changedDisplayId = args[0] as Int
+                    val hasSecureWindowOnScreen = args[1] as Boolean
+                    handler.post {
+                        if (changedDisplayId != displayId) return@post
+                        windowParams.flags = if (hasSecureWindowOnScreen) {
+                            windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
+                        } else {
+                            windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+                        }
+                        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                            .onFailure { Slog.e(TAG, "updateViewLayout failed: $it") }
+                    }
+                }
+                null
             }
-            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-                .onFailure { Slog.e(TAG, "updateViewLayout failed: $it") }
+        }.onFailure {
+            Slog.w(TAG, "secure-content listener unavailable on this framework: $it")
+        }.getOrNull()
+    }
+
+    private fun registerSecureContentListener() {
+        val listener = secureContentListener ?: return
+        runCatching {
+            val listenerClass = listener.javaClass.interfaces.first()
+            Class.forName("com.android.server.wm.WindowManagerInternal")
+                .getMethod("registerDisplaySecureContentListener", listenerClass)
+                .invoke(windowManagerInt, listener)
+        }.onFailure {
+            Slog.w(TAG, "registerDisplaySecureContentListener unavailable: $it")
+        }
+    }
+
+    private fun unregisterSecureContentListener() {
+        val listener = secureContentListener ?: return
+        runCatching {
+            val listenerClass = listener.javaClass.interfaces.first()
+            Class.forName("com.android.server.wm.WindowManagerInternal")
+                .getMethod("unregisterDisplaySecureContentListener", listenerClass)
+                .invoke(windowManagerInt, listener)
+        }.onFailure {
+            Slog.w(TAG, "unregisterDisplaySecureContentListener unavailable: $it")
         }
     }
 
@@ -336,7 +379,7 @@ class FreeformWindow(
         runCatching {
             windowManager.addView(freeformLayout, windowParams)
             SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
-            windowManagerInt.registerDisplaySecureContentListener(this)
+            registerSecureContentListener()
         }.onFailure {
             Slog.e(TAG, "addView failed: $it")
             return false
@@ -520,7 +563,7 @@ class FreeformWindow(
         SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
         SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
         FreeformWindowManager.removeWindow(getFreeformId())
-        windowManagerInt.unregisterDisplaySecureContentListener(this)
+        unregisterSecureContentListener()
         // A task moving to another display still hangs from this display's hierarchy until the
         // transition finishes, so let that settle before pulling the display out from under it.
         workerHandler.removeCallbacks(releaseDisplayRunnable)

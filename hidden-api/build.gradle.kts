@@ -11,5 +11,6 @@ android {
 }
 
 dependencies {
-    compileOnly("dev.rikka.tools.refine:annotation:4.3.0")
+    annotationProcessor(libs.hiddenapirefineannotationprocessor)
+    compileOnly(libs.hiddenapirefineannotation)
 }

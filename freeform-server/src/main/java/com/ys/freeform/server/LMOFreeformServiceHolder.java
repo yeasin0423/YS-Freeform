@@ -6,7 +6,9 @@ import android.app.ActivityThread;
 import android.app.IApplicationThread;
 import android.annotation.SuppressLint;
 import android.app.ActivityOptions;
+import android.app.ActivityOptionsHidden;
 import android.app.PendingIntent;
+import android.app.PendingIntentHidden;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -19,6 +21,8 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
+
+import dev.rikka.tools.refine.Refine;
 
 import com.ys.freeform.ILMOFreeformDisplayCallback;
 import com.ys.freeform.server.ui.AppConfig;
@@ -73,7 +77,8 @@ public class LMOFreeformServiceHolder {
             intent.addCategory(Intent.CATEGORY_LAUNCHER);
             ActivityOptions activityOptions = ActivityOptions.makeBasic();
             activityOptions.setLaunchDisplayId(displayId);
-            activityOptions.setCallerDisplayId(displayId);
+            ActivityOptionsHidden activityOptionsHidden = Refine.unsafeCast(activityOptions);
+            activityOptionsHidden.setCallerDisplayId(displayId);
             context.startActivityAsUser(intent, activityOptions.toBundle(), new UserHandle(appConfig.getUserId()));
             return true;
         } catch (Exception e) {
@@ -83,23 +88,25 @@ public class LMOFreeformServiceHolder {
     }
 
     public static void startPendingIntent(PendingIntent pendingIntent, int displayId) {
+        PendingIntentHidden pendingIntentHidden = Refine.unsafeCast(pendingIntent);
         ActivityOptions activityOptions = ActivityOptions.makeBasic();
         activityOptions.setLaunchDisplayId(displayId);
-        activityOptions.setCallerDisplayId(displayId);
+        ActivityOptionsHidden activityOptionsHidden = Refine.unsafeCast(activityOptions);
+        activityOptionsHidden.setCallerDisplayId(displayId);
 
         final IApplicationThread app = ActivityThread.currentActivityThread()
                     .getApplicationThread();
         try {
             SystemServiceHolder.activityManager.sendIntentSender(
                     app,
-                    pendingIntent.getTarget(),
-                    pendingIntent.getWhitelistToken(),
+                    pendingIntentHidden.getTarget(),
+                    pendingIntentHidden.getWhitelistToken(),
                     0,
                     null,
                     null,
                     null,
                     null,
-                    activityOptions.toBundle()
+                    activityOptionsHidden.toBundle()
             );
         } catch (RemoteException e) {
             Slog.e(TAG, "startPendingIntent failed!", e);

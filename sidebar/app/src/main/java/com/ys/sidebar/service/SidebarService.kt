@@ -110,7 +110,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         screenHeight = resources.displayMetrics.heightPixels
         sharedPrefs = application.applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
         sharedPrefs.registerOnSharedPreferenceChangeListener(this)
-        iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
+        runCatching {
+            iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
+        }.onFailure {
+            logger.e("registerUserSwitchObserver unavailable: $it")
+        }
         serviceStarted = true
 
         isShowingSidebar = false
@@ -143,7 +147,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         super.onDestroy()
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
-        iActivityManager.unregisterUserSwitchObserver(userSwitchObserver)
+        runCatching {
+            iActivityManager.unregisterUserSwitchObserver(userSwitchObserver)
+        }.onFailure {
+            logger.e("unregisterUserSwitchObserver unavailable: $it")
+        }
         removeView()
         viewModel.destroy()
     }
@@ -212,7 +220,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // Avoid moving sideline into statusbar or navbar region
         val sbHeight = SystemBarUtils.getStatusBarHeight(this)
         val navbarHeight = if (isPortrait) {
-            resources.getDimensionPixelSize(com.android.internal.R.dimen.navigation_bar_height)
+            val resId = resources.getIdentifier(
+                "navigation_bar_height", "dimen", "android"
+            )
+            if (resId > 0) resources.getDimensionPixelSize(resId) else 0
         } else {
             0
         }

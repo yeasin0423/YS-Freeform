@@ -1,0 +1,57 @@
+name: Build YS-Freeform
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build core and system-server module
+        run: ./gradlew :app:assembleDebug :freeform-server:assembleRelease --stacktrace
+
+      - name: Build sidebar
+        working-directory: sidebar
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Package flashable module
+        run: bash scripts/package-module.sh
+
+      - name: Show build outputs
+        if: always()
+        run: |
+          find app/build/outputs -maxdepth 4 -type f 2>/dev/null || true
+          find freeform-server/build/outputs -maxdepth 4 -type f 2>/dev/null || true
+          find sidebar/app/build/outputs -maxdepth 4 -type f 2>/dev/null || true
+          find build -maxdepth 2 -type f 2>/dev/null || true
+
+      - name: Upload flashable module
+        uses: actions/upload-artifact@v4
+        with:
+          name: ys-freeform-magisk
+          path: |
+            build/YS-Freeform-Magisk.zip
+            build/YS-Freeform-Magisk.zip.sha256
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ys-freeform-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            sidebar/app/build/outputs/apk/debug/*.apk

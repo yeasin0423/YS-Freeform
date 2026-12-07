@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
-import com.android.settingslib.spa.framework.theme.SettingsTheme
+import com.ys.sidebar.ui.theme.SidebarTheme
 
 /**
  * @author KindBrave
@@ -19,7 +19,7 @@ class SidebarSettingsActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContent {
-            SettingsTheme {
+            SidebarTheme {
                 SidebarSettingsPage(viewModel = viewModel)
             }
         }

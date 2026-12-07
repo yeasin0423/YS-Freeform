@@ -22,6 +22,9 @@ abstract class DisplayAdapter {
     public final String getName() { throw new RuntimeException("Stub!"); }
     public final DisplayManagerService.SyncRoot getSyncRoot() { throw new RuntimeException("Stub!"); }
     public void registerLocked() { throw new RuntimeException("Stub!"); }
+    public static android.view.Display.Mode createMode(int width, int height, float refreshRate) {
+        throw new RuntimeException("Stub!");
+    }
     public final void sendDisplayDeviceEventLocked(DisplayDevice device, int event) {
         throw new RuntimeException("Stub!");
     }
