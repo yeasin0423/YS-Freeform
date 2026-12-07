@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ys.freeform"
+    namespace = "com.ys.freeform.service"
 
     buildFeatures {
         aidl = true
