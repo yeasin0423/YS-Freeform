@@ -4,8 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Binder
-import com.ys.freeform.LMOFreeform
-import com.ys.freeform.LMOFreeformServiceManager
+import com.ys.freeform.YSFreeform
+import com.ys.freeform.YSFreeformServiceManager
 import com.ys.freeform.utils.Debug
 import com.ys.freeform.utils.Logger
 import kotlin.math.roundToInt
@@ -37,11 +37,11 @@ class StartFreeformReceiver : BroadcastReceiver() {
             val taskId = intent.getIntExtra("taskId", -1)
 
             if (packageName != null && activityName != null) {
-                val sp = context.getSharedPreferences(LMOFreeform.CONFIG, Context.MODE_PRIVATE)
+                val sp = context.getSharedPreferences(YSFreeform.CONFIG, Context.MODE_PRIVATE)
                 val screenWidth = context.resources.displayMetrics.widthPixels
                 val screenHeight = context.resources.displayMetrics.heightPixels
                 val screenDensityDpi = context.resources.displayMetrics.densityDpi
-                LMOFreeformServiceManager.createWindow(
+                YSFreeformServiceManager.createWindow(
                     packageName,
                     activityName,
                     userId,

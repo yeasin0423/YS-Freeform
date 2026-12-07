@@ -15,7 +15,7 @@
 //
 
 android_app {
-    name: "LMOFreeformSidebar",
+    name: "YSFreeformSidebar",
     srcs: ["java/**/*.kt"],
     resource_dirs: ["res"],
     certificate: "platform",
@@ -23,7 +23,6 @@ android_app {
     system_ext_specific: true,
     privileged: true,
     static_libs: [
-        "SpaLib",
         "androidx.activity_activity-compose",
         "androidx.appcompat_appcompat",
         "androidx.compose.material3_material3",

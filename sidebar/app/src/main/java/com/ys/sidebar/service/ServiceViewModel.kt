@@ -15,6 +15,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.HandlerExecutor
+import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.appcompat.content.res.AppCompatResources
@@ -63,7 +64,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     private val sharedPrefs = appContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
 
     private var appPredictor: AppPredictor? = null
-    private val handlerExecutor = HandlerExecutor(Handler())
+    private val handlerExecutor = HandlerExecutor(Handler(Looper.getMainLooper()))
     private var callbacksRegistered = false
     private var showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
         set(value) {
@@ -156,7 +157,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
 
     private val userProfileReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val user: UserHandle = intent.getParcelableExtra(Intent.EXTRA_USER) ?: return
+            val user: UserHandle = intent.getParcelableExtra(Intent.EXTRA_USER, UserHandle::class.java) ?: return
             val userId = user.hashCode()
             logger.d("userProfileReceiver received ${intent.action} $user")
             when (intent.action) {

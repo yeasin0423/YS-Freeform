@@ -2,15 +2,15 @@ package com.ys.freeform
 
 import android.app.Application
 
-class LMOFreeform: Application() {
+class YSFreeform: Application() {
 
     override fun onCreate() {
         super.onCreate()
-        LMOFreeformServiceManager.init()
+        YSFreeformServiceManager.init()
     }
 
     companion object {
-        private const val TAG = "LMOFreeform"
+        private const val TAG = "YS-Freeform"
         const val CONFIG = "config"
     }
 }

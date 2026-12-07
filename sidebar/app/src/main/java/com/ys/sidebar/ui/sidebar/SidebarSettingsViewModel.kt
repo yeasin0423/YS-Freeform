@@ -13,6 +13,7 @@ import android.content.SharedPreferences
 import android.content.pm.LauncherApps
 import android.os.Handler
 import android.os.HandlerExecutor
+import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -84,7 +85,7 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     private var appPredictionManager: AppPredictionManager? = null
     private lateinit var sp: SharedPreferences
 
-    private val handlerExecutor = HandlerExecutor(Handler())
+    private val handlerExecutor = HandlerExecutor(Handler(Looper.getMainLooper()))
     private var appPredictor: AppPredictor? = null
     private val mutex = Mutex()
 

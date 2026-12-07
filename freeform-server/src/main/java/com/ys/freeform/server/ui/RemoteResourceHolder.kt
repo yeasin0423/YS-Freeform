@@ -15,7 +15,7 @@ class RemoteResourceHolder(context: Context, private val resPkg: String) {
     private lateinit var remoteContext: Context
 
     companion object {
-        private const val TAG = "LMOFreeform/RemoteResourceHolder"
+        private const val TAG = "YS-Freeform/RemoteResourceHolder"
     }
 
     init {

@@ -42,5 +42,6 @@ fun Application.getBadgedIcon(appInfo: ApplicationInfo, userHandle: UserHandle):
         userHandle
     )
 
+@Suppress("UNUSED_PARAMETER")
 fun Application.getBadgedIcon(appInfo: ApplicationInfo, userId: Int): Drawable =
     getBadgedIcon(appInfo, Process.myUserHandle())

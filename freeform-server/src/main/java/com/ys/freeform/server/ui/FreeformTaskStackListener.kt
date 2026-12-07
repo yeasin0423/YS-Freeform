@@ -20,7 +20,7 @@ class FreeformTaskStackListener(
         taskInfo.javaClass.getField("displayId").get(taskInfo) as Int
 
     companion object {
-        private const val TAG = "LMOFreeform/FreeformTaskStackListener"
+        private const val TAG = "YS-Freeform/FreeformTaskStackListener"
 
         const val PORTRAIT = 1
         const val LANDSCAPE_1 = 0

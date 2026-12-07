@@ -6,7 +6,7 @@ import android.view.Display
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import com.ys.freeform.server.LMOFreeformServiceHolder
+import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import kotlin.math.abs
 import kotlin.math.max
@@ -52,7 +52,7 @@ class LeftViewClickListener(private val window: FreeformWindow) : View.OnClickLi
  */
 class LeftViewLongClickListener(private val window: FreeformWindow): View.OnLongClickListener {
     companion object {
-        private const val TAG = "LMOFreeform/TouchListener"
+        private const val TAG = "YS-Freeform/TouchListener"
     }
     override fun onLongClick(v: View): Boolean {
         if (null != window.freeformTaskStackListener) {
@@ -88,7 +88,7 @@ class RightViewLongClickListener(private val window: FreeformWindow): View.OnLon
 
 class RightViewClickListener(private val window: FreeformWindow) : View.OnClickListener {
     override fun onClick(v: View) {
-        LMOFreeformServiceHolder.back(window.displayId)
+        YSFreeformServiceHolder.back(window.displayId)
     }
 }
 

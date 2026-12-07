@@ -15,15 +15,15 @@
 //
 
 filegroup {
-    name: "lmofreeform-display-adapter-java",
+    name: "ysfreeform-display-adapter-java",
     srcs: [
-        "java/com/android/server/display/LMOFreeformDisplayAdapter.java",
+        "java/com/android/server/display/YSFreeformDisplayAdapter.java",
     ],
     visibility: ["//frameworks/base/services/core"],
 }
 
 java_library_static {
-    name: "lmofreeform-server",
+    name: "ysfreeform-server",
     libs: ["services.core"],
     srcs: [
         "java/com/ys/**/*.java",

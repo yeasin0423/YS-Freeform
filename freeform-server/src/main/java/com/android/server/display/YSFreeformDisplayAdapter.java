@@ -18,23 +18,23 @@ import android.view.SurfaceControlHidden;
 import java.io.PrintWriter;
 
 import com.android.server.display.feature.DisplayManagerFlags;
-import com.ys.freeform.ILMOFreeformDisplayCallback;
+import com.ys.freeform.IYSFreeformDisplayCallback;
 
-public class LMOFreeformDisplayAdapter extends DisplayAdapter {
-    private static final String TAG = "LMOFreeform/LMOFreeformDisplayAdapter";
+public class YSFreeformDisplayAdapter extends DisplayAdapter {
+    private static final String TAG = "YS-Freeform/YSFreeformDisplayAdapter";
     // Unique id prefix for freeform displays.
-    public static final String UNIQUE_ID_PREFIX = "lmo-freeform:";
+    public static final String UNIQUE_ID_PREFIX = "ys-freeform:";
 
     private final ArrayMap<IBinder, FreeformDisplayDevice> mFreeformDisplayDevices =
             new ArrayMap<>();
-    private final ArrayMap<FreeformDisplayDevice, ILMOFreeformDisplayCallback> lmoFreeformDisplayCallbackArrayMap =
+    private final ArrayMap<FreeformDisplayDevice, IYSFreeformDisplayCallback> ysFreeformDisplayCallbackArrayMap =
             new ArrayMap<>();
 
     private final Handler mHandler;
     private final Handler mUiHandler;
     private final LogicalDisplayMapper mLogicalDisplayMapper;
 
-    public LMOFreeformDisplayAdapter(
+    public YSFreeformDisplayAdapter(
             DisplayManagerService.SyncRoot syncRoot,
             Context context,
             Handler handler,
@@ -62,7 +62,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
     /**
      * Create a freeform DisplayDevice
      */
-    public void createFreeformLocked(String name, ILMOFreeformDisplayCallback callback,
+    public void createFreeformLocked(String name, IYSFreeformDisplayCallback callback,
                                      int width, int height, int densityDpi,
                                      boolean secure, boolean ownContentOnly, boolean shouldShowSystemDecorations,
                                      Surface surface, float refreshRate, long presentationDeadlineNanos) {
@@ -77,7 +77,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
 
             sendDisplayDeviceEventLocked(device, DISPLAY_DEVICE_EVENT_ADDED);
             mFreeformDisplayDevices.put(appToken, device);
-            lmoFreeformDisplayCallbackArrayMap.put(device, callback);
+            ysFreeformDisplayCallbackArrayMap.put(device, callback);
 
             mHandler.postDelayed(() -> {
                 LogicalDisplay display = mLogicalDisplayMapper.getDisplayLocked(device);
@@ -113,7 +113,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         synchronized (getSyncRoot()) {
             FreeformDisplayDevice device = mFreeformDisplayDevices.remove(appToken);
             if (device != null) {
-                lmoFreeformDisplayCallbackArrayMap.remove(device);
+                ysFreeformDisplayCallbackArrayMap.remove(device);
 
                 device.destroyLocked(true);
                 appToken.unlinkToDeath(device, 0);
@@ -130,7 +130,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
     private void handleBinderDiedLocked(IBinder appToken) {
         FreeformDisplayDevice device = mFreeformDisplayDevices.remove(appToken);
         if (device != null) {
-            lmoFreeformDisplayCallbackArrayMap.remove(device);
+            ysFreeformDisplayCallbackArrayMap.remove(device);
         }
     }
 
@@ -160,7 +160,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
                               FreeformFlags flags,
                               Surface surface, Callback callback, IBinder appToken) {
 
-            super(LMOFreeformDisplayAdapter.this, displayToken, uniqueId,
+            super(YSFreeformDisplayAdapter.this, displayToken, uniqueId,
                     getContext());
             mName = uniqueId;
             mRefreshRate = refreshRate;
@@ -300,9 +300,9 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         private static final int MSG_ON_DISPLAY_RESUMED = 1;
         private static final int MSG_ON_DISPLAY_STOPPED = 2;
 
-        private final ILMOFreeformDisplayCallback mCallback;
+        private final IYSFreeformDisplayCallback mCallback;
 
-        public Callback(ILMOFreeformDisplayCallback callback, Handler handler) {
+        public Callback(IYSFreeformDisplayCallback callback, Handler handler) {
             super(handler.getLooper());
             mCallback = callback;
         }

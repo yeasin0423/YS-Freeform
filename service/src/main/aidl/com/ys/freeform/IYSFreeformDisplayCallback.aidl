@@ -1,8 +1,8 @@
-// ILMOFreeformDisplayCallback.aidl
+// IYSFreeformDisplayCallback.aidl
 package com.ys.freeform;
 
 /** {@hide} */
-oneway interface ILMOFreeformDisplayCallback {
+oneway interface IYSFreeformDisplayCallback {
     void onDisplayPaused();
     void onDisplayResumed();
     void onDisplayStopped();

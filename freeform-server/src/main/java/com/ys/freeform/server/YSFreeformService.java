@@ -5,19 +5,19 @@ import static com.ys.freeform.server.util.Debug.dlog;
 import android.view.InputEvent;
 import android.view.Surface;
 
-import com.android.server.display.LMOFreeformDisplayAdapter;
-import com.ys.freeform.ILMOFreeformDisplayCallback;
+import com.android.server.display.YSFreeformDisplayAdapter;
+import com.ys.freeform.IYSFreeformDisplayCallback;
 
-public class LMOFreeformService {
-    private static final String TAG = "LMOFreeform/LMOFreeformService";
+public class YSFreeformService {
+    private static final String TAG = "YS-Freeform/YSFreeformService";
 
-    private LMOFreeformDisplayAdapter displayManager = null;
+    private YSFreeformDisplayAdapter displayManager = null;
 
-    public LMOFreeformService(LMOFreeformDisplayAdapter displayManager) {
+    public YSFreeformService(YSFreeformDisplayAdapter displayManager) {
         this.displayManager = displayManager;
     }
 
-    public void createFreeform(String name, ILMOFreeformDisplayCallback callback,
+    public void createFreeform(String name, IYSFreeformDisplayCallback callback,
                                int width, int height, int densityDpi, boolean secure,
                                boolean ownContentOnly, boolean shouldShowSystemDecorations, Surface surface,
                                float refreshRate, long presentationDeadlineNanos) {

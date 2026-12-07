@@ -20,9 +20,9 @@ import android.widget.ImageView
 import com.android.server.LocalServices
 import com.android.server.ServiceThread
 import com.android.server.wm.WindowManagerInternal
-import com.ys.freeform.ILMOFreeformDisplayCallback
+import com.ys.freeform.IYSFreeformDisplayCallback
 import com.ys.freeform.server.util.Debug.dlog
-import com.ys.freeform.server.LMOFreeformServiceHolder
+import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.util.dpToPx
 import kotlin.math.max
@@ -34,7 +34,7 @@ class FreeformWindow(
     val context: Context,
     private val appConfig: AppConfig,
     val freeformConfig: FreeformConfig
-): TextureView.SurfaceTextureListener, ILMOFreeformDisplayCallback.Stub(), View.OnTouchListener {
+): TextureView.SurfaceTextureListener, IYSFreeformDisplayCallback.Stub(), View.OnTouchListener {
 
     var freeformTaskStackListener: FreeformTaskStackListener? = null
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -55,7 +55,7 @@ class FreeformWindow(
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
         runCatching {
-            LMOFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
+            YSFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
         }.onFailure { exception ->
             Log.e(TAG, "releaseFreeform failed", exception)
         }
@@ -90,7 +90,7 @@ class FreeformWindow(
     }
 
     companion object {
-        private const val TAG = "LMOFreeform/FreeformWindow"
+        private const val TAG = "YS-Freeform/FreeformWindow"
         private const val FREEFORM_PACKAGE = "com.ys.freeform"
         private const val FREEFORM_LAYOUT = "view_freeform"
         private const val WINDOW_DESTROY_WAIT_MS = 10000L
@@ -104,7 +104,7 @@ class FreeformWindow(
     }
 
     init {
-        if (LMOFreeformServiceHolder.ping()) {
+        if (YSFreeformServiceHolder.ping()) {
             Log.i(TAG, "FreeformWindow init")
             populateFreeformConfig()
             handler.post { if (!addFreeformView()) destroy("init:addFreeform failed") }
@@ -129,7 +129,7 @@ class FreeformWindow(
     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
         dlog(TAG, "onSurfaceTextureAvailable width:$width height:$height")
         if (displayId < 0) {
-            LMOFreeformServiceHolder.createDisplay(freeformConfig, appConfig, Surface(surfaceTexture), this)
+            YSFreeformServiceHolder.createDisplay(freeformConfig, appConfig, Surface(surfaceTexture), this)
         }
         surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
     }
@@ -169,7 +169,7 @@ class FreeformWindow(
             } else if (appConfig.userId == -100) {
                 if (appConfig.pendingIntent == null) destroy("onDisplayAdd:userId=-100, but pendingIntent is null")
                 else {
-                    LMOFreeformServiceHolder.startPendingIntent(appConfig.pendingIntent, displayId)
+                    YSFreeformServiceHolder.startPendingIntent(appConfig.pendingIntent, displayId)
                 }
             } else {
                 startApp()
@@ -182,12 +182,12 @@ class FreeformWindow(
             Log.e(TAG, "cannot startApp: displayId not yet set!")
             return
         }
-        if (LMOFreeformServiceHolder.startApp(context, appConfig, displayId).not())
+        if (YSFreeformServiceHolder.startApp(context, appConfig, displayId).not())
             destroy("startApp failed")
     }
 
     /**
-     * LibreMobileOS exposes a secure-content listener on WindowManagerInternal. AOSP/GSI does
+     * YS-Freeform exposes a secure-content listener on WindowManagerInternal. AOSP/GSI does
      * not, so register it reflectively and simply skip the feature when it is unavailable.
      */
     private val secureContentListener: Any? by lazy {
@@ -277,7 +277,7 @@ class FreeformWindow(
             event.source,
             event.flags
         )
-        LMOFreeformServiceHolder.touch(newEvent, displayId)
+        YSFreeformServiceHolder.touch(newEvent, displayId)
         newEvent.recycle()
         return true
     }
@@ -477,7 +477,7 @@ class FreeformWindow(
 
     fun resizeFreeformDisplay() {
         workerHandler.post {
-            LMOFreeformServiceHolder.resizeFreeform(
+            YSFreeformServiceHolder.resizeFreeform(
                 this@FreeformWindow,
                 freeformConfig.freeformWidth,
                 freeformConfig.freeformHeight,

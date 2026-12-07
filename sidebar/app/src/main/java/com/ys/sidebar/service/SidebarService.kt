@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.os.Process
 import android.os.ServiceManager
@@ -42,7 +43,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var screenWidth = 0
     private var screenHeight = 0
     private val layoutParams = LayoutParams()
-    private val handler = Handler()
+    private val handler = Handler(Looper.getMainLooper())
     private val sideLineView by lazy {
         val gestureManager = MGestureManager(this@SidebarService, GestureListener(this@SidebarService))
         View(this).apply {
@@ -192,9 +193,9 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * @param positionX 触摸的x轴绝对位置。用来判断是否需要变化侧边条展示位置
      * @param positionY 触摸的y轴绝对位置
      */
-    override fun moveSideline(xChanged: Int, yChanged: Int, positionX: Int, positionY: Int) {
-        logger.d("moveSideline xChanged=$xChanged yChanged=$yChanged x=$positionX y=$positionY")
-        sidelinePositionX = if (positionX > screenWidth / 2) 1 else -1
+    override fun moveSideline(xChanged: Int, yChanged: Int, touchX: Int, touchY: Int) {
+        logger.d("moveSideline xChanged=$xChanged yChanged=$yChanged x=$touchX y=$touchY")
+        sidelinePositionX = if (touchX > screenWidth / 2) 1 else -1
         layoutParams.apply {
             x = sidelinePositionX * (screenWidth / 2 - offset)
             y = layoutParams.y + yChanged

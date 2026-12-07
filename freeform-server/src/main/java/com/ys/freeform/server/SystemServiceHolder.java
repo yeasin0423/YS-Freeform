@@ -10,7 +10,7 @@ import android.view.IWindowManager;
 
 public class SystemServiceHolder {
 
-    private static final String TAG = "LMOFreeform/SystemServiceHolder";
+    private static final String TAG = "YS-Freeform/SystemServiceHolder";
 
     static IInputManager inputManagerService;
     public static IActivityManager activityManager;

@@ -71,7 +71,7 @@ public final class ZygoteMain {
         Object displayManagerFlags = getField(dmsClass, displayManagerService, "mFlags");
 
         Class<?> adapterClass = classLoader.loadClass(
-                "com.android.server.display.LMOFreeformDisplayAdapter");
+                "com.android.server.display.YSFreeformDisplayAdapter");
         Object[] constructorArgs = {syncRoot, context, handler, deviceRepository,
                 logicalDisplayMapper, uiHandler, displayManagerFlags};
         Constructor<?> adapterConstructor = findCompatibleConstructor(adapterClass, constructorArgs);
@@ -79,16 +79,16 @@ public final class ZygoteMain {
         adapterClass.getMethod("registerLocked").invoke(adapter);
 
         Class<?> freeformServiceClass = classLoader.loadClass(
-                "com.ys.freeform.server.LMOFreeformService");
+                "com.ys.freeform.server.YSFreeformService");
         Object freeformService = freeformServiceClass
                 .getConstructor(adapterClass).newInstance(adapter);
         Class<?> uiServiceClass = classLoader.loadClass(
-                "com.ys.freeform.server.LMOFreeformUIService");
+                "com.ys.freeform.server.YSFreeformUIService");
         Object uiService = uiServiceClass.getConstructor(Context.class, adapterClass, freeformServiceClass)
                 .newInstance(context, adapter, freeformService);
 
         Class<?> holderClass = classLoader.loadClass(
-                "com.ys.freeform.server.LMOFreeformServiceHolder");
+                "com.ys.freeform.server.YSFreeformServiceHolder");
         holderClass.getMethod("init", uiServiceClass, freeformServiceClass)
                 .invoke(null, uiService, freeformService);
 

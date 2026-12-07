@@ -9,54 +9,49 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Process;
 import android.os.ServiceManager;
-import android.util.ArrayMap;
 import android.util.Log;
 import android.view.Surface;
 
 import java.util.Arrays;
-import java.util.Map;
 
 import com.android.server.ServiceThread;
-import com.android.server.display.LMOFreeformDisplayAdapter;
+import com.android.server.display.YSFreeformDisplayAdapter;
 
-import com.ys.freeform.ILMOFreeformDisplayCallback;
-import com.ys.freeform.ILMOFreeformUIService;
+import com.ys.freeform.IYSFreeformDisplayCallback;
+import com.ys.freeform.IYSFreeformUIService;
 import com.ys.freeform.server.ui.FreeformWindowManager;
 
-public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
+public class YSFreeformUIService extends IYSFreeformUIService.Stub {
 
-    private static final String TAG = "LMOFreeform/LMOFreeformUIService";
-    private static final String SERVICE_NAME = "lmo_freeform";
+    private static final String TAG = "YS-Freeform/YSFreeformUIService";
+    private static final String SERVICE_NAME = "ys_freeform";
     private static final String CORE_PACKAGE = "com.ys.freeform";
     private static final String SIDEBAR_PACKAGE = "com.ys.sidebar";
 
     private Context systemContext = null;
-    private LMOFreeformDisplayAdapter displayManager = null;
-    private LMOFreeformService lmoFreeformService = null;
+    private YSFreeformDisplayAdapter displayManager = null;
+    private YSFreeformService ysFreeformService = null;
     // private Handler uiHandler = null;
     // Freeform windows live inside system_server, so hosting them on the main looper means
     // every slow bit of freeform work (layout inflation, icon loading, input injection) freezes
     // the whole system and can even make system_server ANR. Give them their own looper instead.
     private Handler handler = null;
-    public LMOFreeformUIService(Context context, LMOFreeformDisplayAdapter displayManager, LMOFreeformService lmoFreeformService) {
-        if (null == context || null == displayManager || null == lmoFreeformService) return;
+    public YSFreeformUIService(Context context, YSFreeformDisplayAdapter displayManager, YSFreeformService ysFreeformService) {
+        if (null == context || null == displayManager || null == ysFreeformService) return;
 
         this.systemContext = context;
         this.displayManager = displayManager;
-        this.lmoFreeformService = lmoFreeformService;
+        this.ysFreeformService = ysFreeformService;
         // this.uiHandler = displayManager.getUiHandler();
         // this.handler = displayManager.getHandler();
         ServiceThread thread = new ServiceThread(
-                "LMOFreeformUIService", Process.THREAD_PRIORITY_DISPLAY, true /*allowIo*/);
+                "YSFreeformUIService", Process.THREAD_PRIORITY_DISPLAY, true /*allowIo*/);
         thread.start();
         handler = thread.getThreadHandler();
 
         SystemServiceHolder.init();
         try {
             ServiceManager.addService(SERVICE_NAME, this);
-            Map<String, IBinder> cache = new ArrayMap<>();
-            cache.put(SERVICE_NAME, this);
-            ServiceManager.initServiceCache(cache);
             Log.i(TAG, "add SystemService: " + ServiceManager.getService(SERVICE_NAME));
         } catch (Exception e) {
             Log.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);
@@ -68,7 +63,7 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
             String packageName, String activityName, int userId, int taskId,
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
         enforceFrontendCaller();
-        Log.d(TAG, "startAppInLMOFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
+        Log.d(TAG, "startAppInYSFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
         FreeformWindowManager.addWindow(
                 handler, systemContext,
                 packageName, activityName, userId, taskId, pendingIntent,
@@ -86,7 +81,7 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
             String name, int width, int height, int densityDpi, float refreshRate,
             long presentationDeadlineNanos, boolean secure, boolean ownContentOnly,
             boolean shouldShowSystemDecorations, Surface surface,
-            ILMOFreeformDisplayCallback callback
+            IYSFreeformDisplayCallback callback
     ) {
         enforceSystemCaller();
         displayManager.createFreeformLocked(
@@ -113,7 +108,7 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
     public boolean ping() {
         enforceFrontendCaller();
         // need inputManager is not null
-        return lmoFreeformService.isRunning();
+        return ysFreeformService.isRunning();
     }
 
     private void enforceFrontendCaller() {

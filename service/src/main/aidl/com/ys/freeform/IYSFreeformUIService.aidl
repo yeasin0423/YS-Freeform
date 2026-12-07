@@ -5,10 +5,10 @@ import android.content.ComponentName;
 import android.view.InputEvent;
 import android.view.Surface;
 import android.os.IBinder;
-import com.ys.freeform.ILMOFreeformDisplayCallback;
+import com.ys.freeform.IYSFreeformDisplayCallback;
 
 /** {@hide} */
-interface ILMOFreeformUIService {
+interface IYSFreeformUIService {
     // start freeform in system
     void startAppInFreeform(String packageName, String activityName, int userId, int taskId,
                        in PendingIntent pendingIntent, int width, int height, int densityDpi) = 0;
@@ -18,7 +18,7 @@ interface ILMOFreeformUIService {
     void createFreeformInUser(String name, int width, int height, int densityDpi, float refreshRate,
                        long presentationDeadlineNanos, boolean secure, boolean ownContentOnly,
                        boolean shouldShowSystemDecorations, in Surface surface,
-                       ILMOFreeformDisplayCallback callback) = 2;
+                       IYSFreeformDisplayCallback callback) = 2;
     void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) = 3;
     void releaseFreeform(IBinder appToken) = 4;
     boolean ping() = 5;

@@ -25,35 +25,35 @@ import android.view.Surface;
 
 import dev.rikka.tools.refine.Refine;
 
-import com.ys.freeform.ILMOFreeformDisplayCallback;
+import com.ys.freeform.IYSFreeformDisplayCallback;
 import com.ys.freeform.server.ui.AppConfig;
 import com.ys.freeform.server.ui.FreeformConfig;
 
-public class LMOFreeformServiceHolder {
-    private static final String TAG = "LMOFreeform/LMOFreeformServiceManager";
+public class YSFreeformServiceHolder {
+    private static final String TAG = "YS-Freeform/YSFreeformServiceManager";
 
     @SuppressLint("StaticFieldLeak")
-    private static LMOFreeformUIService lmoFreeformUIService = null;
-    private static LMOFreeformService lmoFreeformService = null;
+    private static YSFreeformUIService ysFreeformUIService = null;
+    private static YSFreeformService ysFreeformService = null;
 
-    public static void init(LMOFreeformUIService uiService, LMOFreeformService freeformService) {
-        lmoFreeformUIService = uiService;
-        lmoFreeformService = freeformService;
+    public static void init(YSFreeformUIService uiService, YSFreeformService freeformService) {
+        ysFreeformUIService = uiService;
+        ysFreeformService = freeformService;
     }
 
     public static boolean ping() {
         try {
-            return lmoFreeformUIService.ping();
+            return ysFreeformUIService.ping();
         } catch (Exception e) {
             Log.e(TAG, e.toString());
             return false;
         }
     }
 
-    public static void createDisplay(FreeformConfig freeformConfig, AppConfig appConfig, Surface surface, ILMOFreeformDisplayCallback callback) {
+    public static void createDisplay(FreeformConfig freeformConfig, AppConfig appConfig, Surface surface, IYSFreeformDisplayCallback callback) {
         String displayName;
         displayName = appConfig.getPackageName() + "," + appConfig.getActivityName() + "," + appConfig.getUserId();
-        lmoFreeformService.createFreeform(
+        ysFreeformService.createFreeform(
                 displayName,
                 callback,
                 freeformConfig.getFreeformWidth(),
@@ -118,7 +118,7 @@ public class LMOFreeformServiceHolder {
     }
 
     public static void touch(MotionEvent event, int displayId) {
-        lmoFreeformService.injectInputEvent(event, displayId);
+        ysFreeformService.injectInputEvent(event, displayId);
     }
 
     public static void back(int displayId) {
@@ -139,18 +139,18 @@ public class LMOFreeformServiceHolder {
         );
         up.setSource(InputDevice.SOURCE_KEYBOARD);
         try {
-            lmoFreeformService.injectInputEvent(down, displayId);
-            lmoFreeformService.injectInputEvent(up, displayId);
+            ysFreeformService.injectInputEvent(down, displayId);
+            ysFreeformService.injectInputEvent(up, displayId);
         } catch (Exception ignored) {
 
         }
     }
 
     public static void resizeFreeform(IBinder token, int width, int height, int density) {
-        lmoFreeformUIService.resizeFreeform(token, width, height, density);
+        ysFreeformUIService.resizeFreeform(token, width, height, density);
     }
 
     public static void releaseFreeform(IBinder token) {
-        lmoFreeformUIService.releaseFreeform(token);
+        ysFreeformUIService.releaseFreeform(token);
     }
 }

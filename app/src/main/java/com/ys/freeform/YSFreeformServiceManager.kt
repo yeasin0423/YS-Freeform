@@ -5,18 +5,18 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ServiceManager
 import android.util.Log
-import com.ys.freeform.ILMOFreeformUIService
+import com.ys.freeform.IYSFreeformUIService
 import java.util.Date
 
-object LMOFreeformServiceManager {
-    private const val TAG = "LMOFreeformServiceManager"
-    private var iLMOFreeformService: ILMOFreeformUIService? = null
+object YSFreeformServiceManager {
+    private const val TAG = "YSFreeformServiceManager"
+    private var iYSFreeformService: IYSFreeformUIService? = null
 
     fun init() {
         try {
-            val r = ServiceManager.getService("lmo_freeform")
-            iLMOFreeformService = ILMOFreeformUIService.Stub.asInterface(r)
-            iLMOFreeformService?.ping()
+            val r = ServiceManager.getService("ys_freeform")
+            iYSFreeformService = IYSFreeformUIService.Stub.asInterface(r)
+            iYSFreeformService?.ping()
         } catch (e: Exception) {
             Log.e(TAG, "$e")
             e.printStackTrace()
@@ -25,7 +25,7 @@ object LMOFreeformServiceManager {
 
     fun ping(): Boolean {
         return try {
-            iLMOFreeformService!!.ping()
+            iYSFreeformService!!.ping()
             true
         } catch (e: Exception) {
             Log.e(TAG, "$e")
@@ -36,7 +36,7 @@ object LMOFreeformServiceManager {
 
     fun createWindow(packageName: String, activityName: String, userId: Int, taskId: Int,
             width: Int, height: Int, densityDpi: Int) {
-        iLMOFreeformService?.startAppInFreeform(
+        iYSFreeformService?.startAppInFreeform(
             packageName,
             activityName,
             userId,
@@ -49,7 +49,7 @@ object LMOFreeformServiceManager {
     }
 
     fun createWindow(pendingIntent: PendingIntent?, width: Int, height: Int, densityDpi: Int) {
-        iLMOFreeformService?.startAppInFreeform(
+        iYSFreeformService?.startAppInFreeform(
             pendingIntent?.creatorPackage?:"pendingIntentCreatorPackage",
             "unknownActivity-${Date().time}",
             -100,
@@ -62,6 +62,6 @@ object LMOFreeformServiceManager {
     }
 
     fun removeFreeform(freeformId: String) {
-        iLMOFreeformService?.removeFreeform(freeformId)
+        iYSFreeformService?.removeFreeform(freeformId)
     }
 }
