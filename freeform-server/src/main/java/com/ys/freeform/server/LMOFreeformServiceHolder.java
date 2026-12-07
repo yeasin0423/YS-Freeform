@@ -16,7 +16,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
-import android.util.Slog;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -44,7 +44,7 @@ public class LMOFreeformServiceHolder {
         try {
             return lmoFreeformUIService.ping();
         } catch (Exception e) {
-            Slog.e(TAG, e.toString());
+            Log.e(TAG, e.toString());
             return false;
         }
     }
@@ -82,7 +82,7 @@ public class LMOFreeformServiceHolder {
             context.startActivityAsUser(intent, activityOptions.toBundle(), new UserHandle(appConfig.getUserId()));
             return true;
         } catch (Exception e) {
-            Slog.e(TAG, "startApp failed", e);
+            Log.e(TAG, "startApp failed", e);
             return false;
         }
     }
@@ -109,7 +109,7 @@ public class LMOFreeformServiceHolder {
                     activityOptionsHidden.toBundle()
             );
         } catch (RemoteException e) {
-            Slog.e(TAG, "startPendingIntent failed!", e);
+            Log.e(TAG, "startPendingIntent failed!", e);
         }
     }
 

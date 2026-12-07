@@ -10,7 +10,7 @@ import android.os.IBinder;
 import android.os.Process;
 import android.os.ServiceManager;
 import android.util.ArrayMap;
-import android.util.Slog;
+import android.util.Log;
 import android.view.Surface;
 
 import java.util.Arrays;
@@ -57,9 +57,9 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
             Map<String, IBinder> cache = new ArrayMap<>();
             cache.put(SERVICE_NAME, this);
             ServiceManager.initServiceCache(cache);
-            Slog.i(TAG, "add SystemService: " + ServiceManager.getService(SERVICE_NAME));
+            Log.i(TAG, "add SystemService: " + ServiceManager.getService(SERVICE_NAME));
         } catch (Exception e) {
-            Slog.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);
+            Log.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);
         }
     }
 
@@ -68,7 +68,7 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
             String packageName, String activityName, int userId, int taskId,
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
         enforceFrontendCaller();
-        Slog.d(TAG, "startAppInLMOFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
+        Log.d(TAG, "startAppInLMOFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
         FreeformWindowManager.addWindow(
                 handler, systemContext,
                 packageName, activityName, userId, taskId, pendingIntent,

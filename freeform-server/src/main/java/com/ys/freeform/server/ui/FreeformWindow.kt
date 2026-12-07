@@ -6,9 +6,8 @@ import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Process
-import android.util.Slog
+import android.util.Log
 import android.view.Display
-import android.view.DisplayInfo
 import android.view.IRotationWatcher
 import android.view.MotionEvent
 import android.view.Surface
@@ -52,14 +51,13 @@ class FreeformWindow(
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-    var defaultDisplayRotation = context.display.rotation
-    private val defaultDisplayInfo = DisplayInfo()
+    var defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
         runCatching {
             LMOFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
         }.onFailure { exception ->
-            Slog.e(TAG, "releaseFreeform failed", exception)
+            Log.e(TAG, "releaseFreeform failed", exception)
         }
         handler.post { removeView(false) }
         workerThread.quitSafely()
@@ -80,7 +78,7 @@ class FreeformWindow(
             handler.post {
                 defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                 defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-                defaultDisplayRotation = context.display.rotation
+                defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
                 measureSize()
                 changeOrientation()
                 if (freeformConfig.isHangUp) toMinimizedIcon()
@@ -107,7 +105,7 @@ class FreeformWindow(
 
     init {
         if (LMOFreeformServiceHolder.ping()) {
-            Slog.i(TAG, "FreeformWindow init")
+            Log.i(TAG, "FreeformWindow init")
             populateFreeformConfig()
             handler.post { if (!addFreeformView()) destroy("init:addFreeform failed") }
         } else {
@@ -149,7 +147,7 @@ class FreeformWindow(
     }
 
     override fun onDisplayAdd(displayId: Int) {
-        Slog.i(TAG, "onDisplayAdd displayId=$displayId, $appConfig")
+        Log.i(TAG, "onDisplayAdd displayId=$displayId, $appConfig")
         handler.post {
             this.displayId = displayId
             freeformTaskStackListener = FreeformTaskStackListener(displayId, this)
@@ -165,7 +163,7 @@ class FreeformWindow(
                     SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(appConfig.taskId, displayId)
                 }
                 .onFailure { e ->
-                    Slog.e(TAG, "failed to move task ${appConfig.taskId}: $e, fallback to startApp")
+                    Log.e(TAG, "failed to move task ${appConfig.taskId}: $e, fallback to startApp")
                     startApp()
                 }
             } else if (appConfig.userId == -100) {
@@ -181,7 +179,7 @@ class FreeformWindow(
 
     private fun startApp() {
         if (displayId == Display.INVALID_DISPLAY) {
-            Slog.e(TAG, "cannot startApp: displayId not yet set!")
+            Log.e(TAG, "cannot startApp: displayId not yet set!")
             return
         }
         if (LMOFreeformServiceHolder.startApp(context, appConfig, displayId).not())
@@ -212,13 +210,13 @@ class FreeformWindow(
                             windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
                         }
                         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-                            .onFailure { Slog.e(TAG, "updateViewLayout failed: $it") }
+                            .onFailure { Log.e(TAG, "updateViewLayout failed: $it") }
                     }
                 }
                 null
             }
         }.onFailure {
-            Slog.w(TAG, "secure-content listener unavailable on this framework: $it")
+            Log.w(TAG, "secure-content listener unavailable on this framework: $it")
         }.getOrNull()
     }
 
@@ -230,7 +228,7 @@ class FreeformWindow(
                 .getMethod("registerDisplaySecureContentListener", listenerClass)
                 .invoke(windowManagerInt, listener)
         }.onFailure {
-            Slog.w(TAG, "registerDisplaySecureContentListener unavailable: $it")
+            Log.w(TAG, "registerDisplaySecureContentListener unavailable: $it")
         }
     }
 
@@ -242,7 +240,7 @@ class FreeformWindow(
                 .getMethod("unregisterDisplaySecureContentListener", listenerClass)
                 .invoke(windowManagerInt, listener)
         }.onFailure {
-            Slog.w(TAG, "unregisterDisplaySecureContentListener unavailable: $it")
+            Log.w(TAG, "unregisterDisplaySecureContentListener unavailable: $it")
         }
     }
 
@@ -290,12 +288,11 @@ class FreeformWindow(
     private fun populateFreeformConfig() {
         measureSize()
         measureScale()
-        context.display.getDisplayInfo(defaultDisplayInfo)
-        freeformConfig.apply {
-            refreshRate = defaultDisplayInfo.refreshRate
-            presentationDeadlineNanos = defaultDisplayInfo.presentationDeadlineNanos
-            dlog(TAG, "populateFreeformConfig: $this")
+        context.display?.let { display ->
+            freeformConfig.refreshRate = display.refreshRate
         }
+        freeformConfig.presentationDeadlineNanos = 16666666L // one frame at 60Hz
+        dlog(TAG, "populateFreeformConfig: $freeformConfig")
     }
 
     fun measureSize() {
@@ -381,7 +378,7 @@ class FreeformWindow(
             SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
             registerSecureContentListener()
         }.onFailure {
-            Slog.e(TAG, "addView failed: $it")
+            Log.e(TAG, "addView failed: $it")
             return false
         }
         return true
@@ -440,7 +437,7 @@ class FreeformWindow(
         val appIcon =
             runCatching { context.packageManager.getApplicationIcon(appConfig.packageName) }
             .getOrElse { err ->
-                Slog.e(TAG, "failed to load app icon: $err")
+                Log.e(TAG, "failed to load app icon: $err")
                 context.packageManager.defaultActivityIcon
             }
         val containerWidth = MINIMIZED_CONTAINER_WIDTH_DP.dpToPx(context).roundToInt()
@@ -456,7 +453,7 @@ class FreeformWindow(
                 else (-defaultDisplayHeight / 2 * 0.7).roundToInt()
         }
         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-            .onFailure { Slog.e(TAG, "$it") }
+            .onFailure { Log.e(TAG, "$it") }
     }
 
     /**
@@ -531,7 +528,7 @@ class FreeformWindow(
                 handler.removeCallbacks(destroyRunnable)
                 handler.postDelayed(destroyRunnable, WINDOW_DESTROY_WAIT_MS)
             }.onFailure { exception ->
-                Slog.e(TAG, "removeTask failed: ", exception)
+                Log.e(TAG, "removeTask failed: ", exception)
                 destroy("window.close() fallback")
             }
         }
@@ -545,7 +542,7 @@ class FreeformWindow(
                 windowManager.removeViewImmediate(freeformLayout)
                 dlog(TAG, "removeView success")
             }.onFailure { exception ->
-                Slog.e(TAG, "removeView failed $exception")
+                Log.e(TAG, "removeView failed $exception")
             }
         }
         // wait for onTaskRemoved(), but take it into our own hands in case its never triggered.
@@ -558,7 +555,7 @@ class FreeformWindow(
         shouldRemoveTask: Boolean = false,
         delayDisplayRelease: Boolean = false,
     ) {
-        Slog.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
+        Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
         SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
         SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
@@ -571,7 +568,7 @@ class FreeformWindow(
             if (delayDisplayRelease) DISPLAY_RELEASE_DELAY_MS else 0)
         freeformTaskStackListener!!.taskId.let {
             if (it != -1 && shouldRemoveTask) {
-                Slog.i(TAG, "destroy: remove taskId $it again")
+                Log.i(TAG, "destroy: remove taskId $it again")
                 runCatching { SystemServiceHolder.activityTaskManager.removeTask(it) }
             }
         }

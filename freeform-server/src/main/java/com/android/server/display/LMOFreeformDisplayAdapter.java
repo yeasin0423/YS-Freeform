@@ -8,7 +8,7 @@ import android.os.IBinder;
 import android.os.Message;
 import android.os.RemoteException;
 import android.util.ArrayMap;
-import android.util.Slog;
+import android.util.Log;
 import android.view.Display;
 import android.view.DisplayHidden;
 import android.view.DisplayShape;
@@ -81,7 +81,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
 
             mHandler.postDelayed(() -> {
                 LogicalDisplay display = mLogicalDisplayMapper.getDisplayLocked(device);
-                Slog.i(TAG, "findLogicalDisplayForDevice " + display);
+                Log.i(TAG, "findLogicalDisplayForDevice " + display);
                 try {
                     callback.onDisplayAdd(display.getDisplayIdLocked());
                 } catch (Exception ignored) {
@@ -104,7 +104,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
             FreeformDisplayDevice device = mFreeformDisplayDevices.get(appToken);
             if (device != null) {
                 device.resizeLocked(width, height, densityDpi);
-                Slog.i(TAG, "resize freeform display: " + appToken + " " + width + " " + height + " " + densityDpi);
+                Log.i(TAG, "resize freeform display: " + appToken + " " + width + " " + height + " " + densityDpi);
             }
         }
     }
@@ -118,7 +118,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
                 device.destroyLocked(true);
                 appToken.unlinkToDeath(device, 0);
                 sendDisplayDeviceEventLocked(device, DISPLAY_DEVICE_EVENT_REMOVED);
-                Slog.i(TAG, "release freeform display: " + device.mName);
+                Log.i(TAG, "release freeform display: " + device.mName);
             }
         }
     }
@@ -224,7 +224,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         public void binderDied() {
             synchronized (getSyncRoot()) {
                 handleBinderDiedLocked(mAppToken);
-                Slog.i(TAG, "Freeform display device released because application token died: "
+                Log.i(TAG, "Freeform display device released because application token died: "
                         + mAppToken);
                 destroyLocked(false);
                 sendDisplayDeviceEventLocked(this, DISPLAY_DEVICE_EVENT_REMOVED);
@@ -322,7 +322,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
                         break;
                 }
             } catch (RemoteException e) {
-                Slog.w(TAG, "Failed to notify listener of freeform display event." + e);
+                Log.w(TAG, "Failed to notify listener of freeform display event." + e);
             }
         }
 

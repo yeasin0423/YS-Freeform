@@ -16,6 +16,9 @@ class FreeformTaskStackListener(
 
     var taskId = -1
 
+    private fun displayIdOf(taskInfo: ActivityManager.RunningTaskInfo): Int =
+        taskInfo.javaClass.getField("displayId").get(taskInfo) as Int
+
     companion object {
         private const val TAG = "LMOFreeform/FreeformTaskStackListener"
 
@@ -81,22 +84,24 @@ class FreeformTaskStackListener(
     }
 
     override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo?) {
-        val displayId = taskInfo?.displayId ?: return
+        val info = taskInfo ?: return
+        val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
             // TODO: move to android.provider.Settings
             // if (FreeformWindowManager.settings.showImeInFreeform) {
             //     SystemServiceHolder.windowManager.setDisplayImePolicy(displayId, 0)
             // }
-            taskId = taskInfo.taskId
+            taskId = info.taskId
             dlog(TAG, "onTaskMovedToFront $taskId")
         }
     }
 
     override fun onTaskDescriptionChanged(taskInfo: ActivityManager.RunningTaskInfo?) {
-        val displayId = taskInfo?.displayId ?: return
+        val info = taskInfo ?: return
+        val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
-            taskId = taskInfo.taskId
-            dlog(TAG, "onTaskDescriptionChanged $taskInfo")
+            taskId = info.taskId
+            dlog(TAG, "onTaskDescriptionChanged $info")
         }
     }
 
@@ -105,9 +110,10 @@ class FreeformTaskStackListener(
     }
 
     override fun onTaskRemovalStarted(taskInfo: ActivityManager.RunningTaskInfo?) {
-        val displayId = taskInfo?.displayId ?: return
+        val info = taskInfo ?: return
+        val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
-            taskId = taskInfo.taskId
+            taskId = info.taskId
             dlog(TAG, "onTaskRemovalStarted $taskId")
             // window.removeView()
         }

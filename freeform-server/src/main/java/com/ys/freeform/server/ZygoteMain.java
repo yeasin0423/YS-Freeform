@@ -3,7 +3,7 @@ package com.ys.freeform.server;
 import android.content.Context;
 import android.os.Binder;
 import android.os.Handler;
-import android.util.Slog;
+import android.util.Log;
 
 import com.v7878.zygisk.ZygoteLoader;
 
@@ -35,15 +35,15 @@ public final class ZygoteMain {
                             initialize(service);
                         } catch (Throwable error) {
                             INITIALIZED.set(false);
-                            Slog.e(TAG, "System-server integration failed; freeform stays unavailable", error);
+                            Log.e(TAG, "System-server integration failed; freeform stays unavailable", error);
                         }
                     }
                     return super.addService(name, service);
                 }
             });
-            Slog.i(TAG, "Installed display-service registration interceptor");
+            Log.i(TAG, "Installed display-service registration interceptor");
         } catch (Throwable error) {
-            Slog.e(TAG, "Could not install Zygisk service-manager interceptor", error);
+            Log.e(TAG, "Could not install Zygisk service-manager interceptor", error);
         }
     }
 
@@ -92,7 +92,7 @@ public final class ZygoteMain {
         holderClass.getMethod("init", uiServiceClass, freeformServiceClass)
                 .invoke(null, uiService, freeformService);
 
-        Slog.i(TAG, "Registered YS-Freeform display adapter and Binder service");
+        Log.i(TAG, "Registered YS-Freeform display adapter and Binder service");
     }
 
     private static Object getField(Class<?> owner, Object instance, String name) throws Exception {

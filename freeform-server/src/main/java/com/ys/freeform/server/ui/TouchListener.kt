@@ -1,7 +1,7 @@
 package com.ys.freeform.server.ui
 
 import android.annotation.SuppressLint
-import android.util.Slog
+import android.util.Log
 import android.view.Display
 import android.view.MotionEvent
 import android.view.View
@@ -58,12 +58,12 @@ class LeftViewLongClickListener(private val window: FreeformWindow): View.OnLong
         if (null != window.freeformTaskStackListener) {
             val taskId = window.freeformTaskStackListener!!.taskId
             if (taskId == -1) {
-                Slog.e(TAG, "taskId is -1, cannot move")
+                Log.e(TAG, "taskId is -1, cannot move")
                 return true
             }
             window.postOnWorkerHandler {
                 runCatching { SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(taskId, Display.DEFAULT_DISPLAY) }
-                    .onFailure { Slog.e(TAG, "moveRootTaskToDisplay failed: $it") }
+                    .onFailure { Log.e(TAG, "moveRootTaskToDisplay failed: $it") }
             }
         }
         // not required because taskStackListener's onTaskDisplayChanged() will be called
