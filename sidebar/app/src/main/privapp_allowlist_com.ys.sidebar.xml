@@ -2,6 +2,7 @@
 <permissions>
     <privapp-permissions package="com.ys.sidebar">
         <permission name="android.permission.INTERACT_ACROSS_USERS"/>
+        <permission name="android.permission.INTERACT_ACROSS_USERS_FULL"/>
         <permission name="com.ys.permission.START_FREEFORM"/>
     </privapp-permissions>
 </permissions>

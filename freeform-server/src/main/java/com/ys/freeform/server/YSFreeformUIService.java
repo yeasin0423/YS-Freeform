@@ -64,6 +64,8 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
         enforceFrontendCaller();
         Log.d(TAG, "startAppInYSFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
+        // The input/window services may not exist yet when the display service is first seen.
+        SystemServiceHolder.init();
         FreeformWindowManager.addWindow(
                 handler, systemContext,
                 packageName, activityName, userId, taskId, pendingIntent,
