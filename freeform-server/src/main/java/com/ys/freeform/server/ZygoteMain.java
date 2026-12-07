@@ -85,8 +85,13 @@ public final class ZygoteMain {
                 .getConstructor(adapterClass).newInstance(adapter);
         Class<?> uiServiceClass = classLoader.loadClass(
                 "com.ys.freeform.server.LMOFreeformUIService");
-        uiServiceClass.getConstructor(Context.class, adapterClass, freeformServiceClass)
+        Object uiService = uiServiceClass.getConstructor(Context.class, adapterClass, freeformServiceClass)
                 .newInstance(context, adapter, freeformService);
+
+        Class<?> holderClass = classLoader.loadClass(
+                "com.ys.freeform.server.LMOFreeformServiceHolder");
+        holderClass.getMethod("init", uiServiceClass, freeformServiceClass)
+                .invoke(null, uiService, freeformService);
 
         Slog.i(TAG, "Registered YS-Freeform display adapter and Binder service");
     }
