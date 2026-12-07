@@ -23,7 +23,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Build core and system-server module
-        run: ./gradlew :app:assembleDebug :freeform-server:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleDebug :freeform-server:assembleZygiskRelease --stacktrace
 
       - name: Build sidebar
         working-directory: sidebar

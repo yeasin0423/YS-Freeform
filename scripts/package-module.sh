@@ -8,9 +8,9 @@ BUILD="$ROOT/build"
 OUT="$BUILD/module"
 ZIP="$BUILD/YS-Freeform-Magisk.zip"
 
-ZYGOTE_ZIP="$(find "$ROOT/freeform-server/build/outputs/magsisk" -type f -name '*.zip' | head -n 1)"
+ZYGOTE_ZIP="$(find "$ROOT/freeform-server/build/outputs/magisk" -type f -name '*.zip' | head -n 1)"
 if [ -z "$ZYGOTE_ZIP" ]; then
-    echo "ERROR: zygote module zip not found under freeform-server/build/outputs/magsisk" >&2
+    echo "ERROR: zygote module zip not found under freeform-server/build/outputs/magisk" >&2
     exit 1
 fi
 
@@ -34,14 +34,6 @@ cp "$ROOT/app/src/main/privapp_allowlist_com.ys.freeform.xml" \
     "$OUT/system/etc/permissions/privapp-permissions-ys-freeform.xml"
 cp "$ROOT/sidebar/app/src/main/privapp_allowlist_com.ys.sidebar.xml" \
     "$OUT/system/etc/permissions/privapp-permissions-ys-sidebar.xml"
-
-mkdir -p "$OUT/customize.d"
-cat > "$OUT/customize.d/60-install-ysfreeform-apps.sh" <<'EOF'
-ui_print "- Installing YS-Freeform apps"
-set_perm_recursive "$MODPATH/system/priv-app/YSFreeform" 0 0 0755 0644
-set_perm_recursive "$MODPATH/system/priv-app/YSSidebar" 0 0 0755 0644
-set_perm_recursive "$MODPATH/system/etc/permissions" 0 0 0755 0644
-EOF
 
 if [ -f "$OUT/module.prop" ]; then
     sed -i 's/^description=.*/description=Standalone YS-Freeform freeform windowing for Android 16/' "$OUT/module.prop"
