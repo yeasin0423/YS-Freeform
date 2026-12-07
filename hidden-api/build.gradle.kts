@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.compile.JavaCompile
+
 plugins {
     id("com.android.library")
 }
@@ -13,4 +15,9 @@ android {
 dependencies {
     annotationProcessor(libs.hiddenapirefineannotationprocessor)
     compileOnly(libs.hiddenapirefineannotation)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    // Silence the annotation-processor RELEASE_8 source-version warning.
+    options.compilerArgs.add("-Xlint:-processing")
 }

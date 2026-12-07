@@ -79,7 +79,9 @@ public class LMOFreeformServiceHolder {
             activityOptions.setLaunchDisplayId(displayId);
             ActivityOptionsHidden activityOptionsHidden = Refine.unsafeCast(activityOptions);
             activityOptionsHidden.setCallerDisplayId(displayId);
-            context.startActivityAsUser(intent, activityOptions.toBundle(), UserHandle.of(appConfig.getUserId()));
+            UserHandle userHandle = (UserHandle) UserHandle.class
+                    .getMethod("of", int.class).invoke(null, appConfig.getUserId());
+            context.startActivityAsUser(intent, activityOptions.toBundle(), userHandle);
             return true;
         } catch (Exception e) {
             Log.e(TAG, "startApp failed", e);
