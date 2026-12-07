@@ -70,7 +70,6 @@ dependencies {
     implementation(libs.accompanist.drawablepainter)
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
-    compileOnly(files("libs/XposedBridgeAPI-89.jar"))
     compileOnly(projects.hiddenApi)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
