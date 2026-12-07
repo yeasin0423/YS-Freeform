@@ -16,7 +16,7 @@ import android.os.ServiceManager
 import android.os.UserHandle
 import android.view.View
 import android.view.WindowManager
-import android.view.WindowManager.LayoutParams
+import android.view.WindowManagerHidden.LayoutParams
 import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
 import com.android.internal.policy.SystemBarUtils

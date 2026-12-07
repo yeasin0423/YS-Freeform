@@ -11,9 +11,10 @@ import android.os.RemoteException;
 import android.util.ArrayMap;
 import android.util.Slog;
 import android.view.Display;
+import android.view.DisplayHidden;
 import android.view.DisplayShape;
 import android.view.Surface;
-import android.view.SurfaceControl;
+import android.view.SurfaceControlHidden;
 
 import java.io.PrintWriter;
 
@@ -205,7 +206,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         }
 
         @Override
-        public void configureSurfaceLocked(SurfaceControl.Transaction t) {
+        public void configureSurfaceLocked(SurfaceControlHidden.Transaction t) {
             if ((mPendingChanges & PENDING_SURFACE_CHANGE) != 0) {
                 setSurfaceLocked(t, mSurface);
             }
@@ -213,7 +214,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         }
 
         @Override
-        public void configureDisplaySizeLocked(SurfaceControl.Transaction t) {
+        public void configureDisplaySizeLocked(SurfaceControlHidden.Transaction t) {
             if ((mPendingChanges & PENDING_RESIZE) != 0) {
                 t.setDisplaySize(getDisplayTokenLocked(), mWidth, mHeight);
             }
@@ -257,7 +258,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
                 if (mFlags.mShouldShowSystemDecorations) {
                     mInfo.flags |= DisplayDeviceInfo.FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS;
                 }
-                mInfo.type = Display.TYPE_OVERLAY;
+                mInfo.type = DisplayHidden.TYPE_OVERLAY;
                 mInfo.touch = DisplayDeviceInfo.TOUCH_VIRTUAL;
                 // The display is trusted since it is created by system.
                 mInfo.flags |= FLAG_TRUSTED;

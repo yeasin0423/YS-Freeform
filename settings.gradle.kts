@@ -22,5 +22,6 @@ rootProject.name = "Mi-Freeform"
 include(
     ":app",
     ":freeform-server",
-    ":service"
+    ":service",
+    ":hidden-api"
 )

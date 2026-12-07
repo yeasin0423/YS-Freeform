@@ -18,4 +18,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Sidebar"
-include(":app")
+include(":app", ":hidden-api")
+project(":hidden-api").projectDir = file("../hidden-api")

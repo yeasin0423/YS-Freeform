@@ -1,0 +1,16 @@
+package android.app;
+
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.IInterface;
+
+public interface IActivityTaskManager extends IInterface {
+    void registerTaskStackListener(ITaskStackListener listener);
+    void unregisterTaskStackListener(ITaskStackListener listener);
+    boolean removeTask(int taskId);
+    void moveRootTaskToDisplay(int taskId, int displayId);
+
+    abstract class Stub extends Binder implements IActivityTaskManager {
+        public static IActivityTaskManager asInterface(IBinder binder) { throw new RuntimeException("Stub!"); }
+    }
+}

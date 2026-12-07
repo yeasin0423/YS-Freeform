@@ -11,7 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.WindowManager.LayoutParams
+import android.view.WindowManagerHidden.LayoutParams
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.foundation.layout.fillMaxHeight
