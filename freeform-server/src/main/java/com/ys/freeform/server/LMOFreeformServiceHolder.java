@@ -13,6 +13,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.IBinder;
+import android.os.Bundle;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
@@ -81,7 +82,8 @@ public class LMOFreeformServiceHolder {
             activityOptionsHidden.setCallerDisplayId(displayId);
             UserHandle userHandle = (UserHandle) UserHandle.class
                     .getMethod("of", int.class).invoke(null, appConfig.getUserId());
-            context.startActivityAsUser(intent, activityOptions.toBundle(), userHandle);
+            Context.class.getMethod("startActivityAsUser", Intent.class, Bundle.class, UserHandle.class)
+                    .invoke(context, intent, activityOptions.toBundle(), userHandle);
             return true;
         } catch (Exception e) {
             Log.e(TAG, "startApp failed", e);

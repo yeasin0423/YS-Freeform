@@ -18,6 +18,6 @@ dependencies {
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    // Silence the annotation-processor RELEASE_8 source-version warning.
-    options.compilerArgs.add("-Xlint:-processing")
+    // The Refine annotation processor reports an old supported source version.
+    options.compilerArgs.add("-nowarn")
 }
