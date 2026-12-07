@@ -7,3 +7,4 @@ plugins {
     alias(libs.plugins.hiddenApiRefine) apply false
     alias(libs.plugins.ksp) apply false
 }
+check(true) // Needed to make the Suppress annotation work for the plugins block
