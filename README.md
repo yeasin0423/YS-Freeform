@@ -23,8 +23,8 @@ stock Android 16 GSI without a custom ROM.
 
 The Zygisk module injects `ZygoteMain` into `system_server`. `ZygoteMain` intercepts the
 registration of the `display` service, reflectively obtains the live `DisplayManagerService`,
-loads the module dex, registers `LMOFreeformDisplayAdapter`, and starts the
-`lmo_freeform` Binder service. Freeform windows are real virtual displays, not overlay
+loads the module dex, registers `YSFreeformDisplayAdapter`, and starts the
+`ys_freeform` Binder service. Freeform windows are real virtual displays, not overlay
 windows.
 
 The Binder service accepts calls from `system_server` and from the installed
@@ -78,7 +78,7 @@ Remove the module in Magisk/KernelSU and reboot. The APKs and
   privileged permissions that require the platform certificate are not granted.
 - **`INTERACT_ACROSS_USERS` may be unavailable.** The sidebar degrades to the current user
   when the permission is not granted.
-- **LibreMobileOS-specific secure-content listener.** The listener is registered
+- **Vendor-specific secure-content listener.** The listener is registered
   reflectively and skipped on AOSP/GSI builds that do not expose it.
 - **Android 16 reflection assumptions.** `ZygoteMain` reads `DisplayManagerService` fields
   (`mSyncRoot`, `mContext`, `mHandler`, `mDisplayDeviceRepo`, `mLogicalDisplayMapper`,
@@ -90,7 +90,7 @@ Remove the module in Magisk/KernelSU and reboot. The APKs and
 ## Troubleshooting
 
 - Check `/data/adb/ys-freeform.log` for module startup messages.
-- Check `logcat` for `YS-Freeform/ZygoteMain` and `LMOFreeform/` tags.
+- Check `logcat` for `YS-Freeform/ZygoteMain` and `YS-Freeform/` tags.
 - If the module does not activate, confirm Zygisk is enabled and the device is ARM64.
 - If the sidebar does not start, confirm the overlay permission is granted.
 
