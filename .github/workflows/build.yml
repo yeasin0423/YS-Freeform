@@ -48,7 +48,7 @@ jobs:
           find build -maxdepth 2 -type f 2>/dev/null || true
 
       - name: Upload flashable module
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ys-freeform-magisk
           path: |
@@ -56,7 +56,7 @@ jobs:
             build/YS-Freeform-Magisk.zip.sha256
 
       - name: Upload APKs
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ys-freeform-apks
           path: |
