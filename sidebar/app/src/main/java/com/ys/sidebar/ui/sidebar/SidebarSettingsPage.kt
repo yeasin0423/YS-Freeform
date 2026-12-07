@@ -98,6 +98,7 @@ fun SidebarAppList(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SidebarAppListItem(
     appInfo: SidebarAppInfo,
@@ -128,6 +129,7 @@ fun SidebarAppListItem(
     HorizontalDivider()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SidebarSettingSwitch(
     title: String,
