@@ -30,7 +30,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Build core and system-server module
-        run: ./gradlew :app:assembleDebug :freeform-server:assembleZygiskRelease --stacktrace
+        run: ./gradlew :app:assembleDebug :freeform-server:assembleRelease --stacktrace
 
       - name: Build sidebar
         working-directory: sidebar

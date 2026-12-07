@@ -5,8 +5,7 @@ import android.os.Binder;
 import android.os.Handler;
 import android.util.Slog;
 
-import com.github.kr328.magic.services.ServiceManagerProxy;
-import com.github.kr328.zloader.ZygoteLoader;
+import com.v7878.zygisk.ZygoteLoader;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
