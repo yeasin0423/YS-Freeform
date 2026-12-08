@@ -85,6 +85,8 @@ def main(argv):
         )
         return 2
 
+    normalized = 0
+    scanned = 0
     for argument in argv[1:]:
         for path in _package_xml_files(argument):
             try:
@@ -92,7 +94,11 @@ def main(argv):
             except FileNotFoundError:
                 print(f"skip (missing): {path}", file=sys.stderr)
                 continue
-            print(("normalized: " if changed else "unchanged: ") + path)
+            scanned += 1
+            if changed:
+                normalized += 1
+                print(f"normalized: {path}")
+    print(f"SDK package.xml: {normalized} normalized, {scanned - normalized} unchanged")
     return 0
 
 
