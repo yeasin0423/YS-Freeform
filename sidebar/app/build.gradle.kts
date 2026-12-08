@@ -11,7 +11,6 @@ android {
     compileSdk = 34
 
     buildFeatures {
-        dataBinding = true
         compose = true
     }
 
@@ -25,8 +24,6 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -62,13 +59,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.appcompat)
     implementation(libs.material)
-    implementation(libs.preference.ktx)
     implementation(libs.room.runtime)
     implementation(libs.hiddenapibypass)
-    implementation(libs.appiconloader)
-    implementation(libs.rikka.recyclerview.adapter)
-    implementation(libs.rikka.recyclerview.ktx)
-    implementation(libs.rikka.borderview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
@@ -77,7 +69,4 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
     compileOnly(project(":hidden-api"))
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.espresso.core)
 }

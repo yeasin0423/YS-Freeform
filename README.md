@@ -1,75 +1,90 @@
 # YS-Freeform
 
-YS-Freeform is a standalone, root-based Android freeform windowing module derived from
-[LMOFreeform](https://github.com/LibreMobileOS/LMOFreeform), which in turn is based on
-[Mi-Freeform](https://github.com/sunshine0523/Mi-FreeForm/).
+YS-Freeform is a standalone, root-based Android freeform windowing module. It runs on a stock
+Android 16 build through Zygisk, without a custom ROM and without LSPosed.
 
-The original project is integrated into LibreMobileOS as a privileged system application.
-This fork extracts the system-server integration into a Zygisk module so it can run on a
-stock Android 16 GSI without a custom ROM.
+It is derived from [LMOFreeform](https://github.com/LibreMobileOS/LMOFreeform), which in turn
+is based on [Mi-Freeform](https://github.com/sunshine0523/Mi-FreeForm/). The original project
+was integrated into a ROM as a privileged system application; this fork extracts the
+system-server integration into a flashable Magisk / KernelSU / APatch module.
 
-> **Status: experimental.** The code is prepared for remote compilation and static review.
-> It has not yet been validated on a physical device in this repository.
+## Features
+
+- **Real freeform windows.** Each window is backed by a real virtual display and is rendered
+  by the app itself. No overlay-window substitution is used.
+- **Live miniature minimize.** Minimizing shrinks the running app into a live, scaled-down
+  copy of the same window. Tap the miniature to restore it, or drag it anywhere on screen.
+- **Window controls.** Move, resize, minimize, restore, maximize, close, and back.
+- **Rotation aware.** The virtual display and the miniature are resized when the app or the
+  device changes orientation.
+- **Sidebar launcher.** A sidebar with an app picker opens apps directly in freeform.
+- **Standalone service.** Registers its own `ys_freeform` Binder service, so it can coexist
+  with a freeform service shipped by the ROM.
+
+### Window gestures
+
+| Target | Action |
+| --- | --- |
+| Top bar / middle bar | Drag to move the window |
+| Bottom-left corner | Drag to resize |
+| Bottom-right corner | Drag to resize |
+| Bottom-left button | Tap to close |
+| Bottom-left button | Long-press to maximize on the main display |
+| Bottom-right button | Tap to go back |
+| Bottom-right button | Long-press to minimize into the live miniature |
+| Miniature | Tap to restore, drag to move |
 
 ## Architecture
 
 | Component | Package | Role |
 | --- | --- | --- |
-| Core app | `com.ys.freeform` | Receives freeform launch requests and talks to the system service. |
+| Core app | `com.ys.freeform` | Receives freeform launch requests and talks to the system service. Hosts the freeform window layout. |
 | Sidebar app | `com.ys.sidebar` | Sidebar UI and app picker. |
 | Service library | `com.ys.freeform` (AIDL) | Shared Binder interfaces. |
 | System-server module | `com.ys.freeform.server` | Runs inside `system_server` through Zygisk. |
-| Hidden API stubs | `com.ys.freeform.hiddenapi` | Compile-time-only framework declarations. |
+| Hidden API stubs | compile-time stubs | Framework declarations used only while compiling. |
 
 The Zygisk module injects `ZygoteMain` into `system_server`. `ZygoteMain` intercepts the
 registration of the `display` service, reflectively obtains the live `DisplayManagerService`,
-loads the module dex, registers `YSFreeformDisplayAdapter`, and starts the
-`ys_freeform` Binder service. Freeform windows are real virtual displays, not overlay
-windows.
-
-The Binder service accepts calls from `system_server` and from the installed
-`com.ys.freeform` / `com.ys.sidebar` packages. Display creation, resizing, and release are
-restricted to `system_server`.
+loads the module dex, registers `YSFreeformDisplayAdapter`, and starts the `ys_freeform`
+Binder service. Freeform windows are real virtual displays driven by
+`IYSFreeformUIService`.
 
 ## Requirements
 
-- ARM64 Android device (target: Tecno Spark 8 Pro, Android 16 GSI).
-- Magisk with Zygisk enabled. KernelSU / KernelSU Next may work if Zygisk is available.
+- ARM64 Android device. Validated on a Tecno Spark 8 Pro (KG8) running Android 16 QPR2.
+- Magisk with Zygisk enabled, APatch with Zygisk Next, or KernelSU with a Zygisk provider.
 - Android 16 is the primary target. Older releases are not validated.
 - No LSPosed dependency.
 
 ## Building
 
-All builds are performed remotely through GitHub Actions. Do not build locally.
+Builds are performed through GitHub Actions; no local Android SDK setup is required.
 
 1. Push the repository to GitHub.
 2. Open **Actions → Build YS-Freeform → Run workflow**.
 3. Download the `ys-freeform-magisk` artifact after the run completes.
 
-The workflow builds:
-
-- `app` (core APK, debug-signed)
-- `freeform-server` (Zygisk module ZIP)
-- `sidebar` (sidebar APK, debug-signed)
-
-It then merges the APKs and the Zygisk module into `YS-Freeform-Magisk.zip` and publishes a
+The workflow builds the core app, the Zygisk system-server module, and the sidebar, then
+packages them with `scripts/package-module.sh` into `YS-Freeform-Magisk.zip` and publishes a
 SHA-256 checksum.
 
 ## Installation
 
 1. Download `YS-Freeform-Magisk.zip`.
-2. Flash it in Magisk (or KernelSU with Zygisk).
+2. Flash it in Magisk, APatch, or KernelSU.
 3. Reboot.
 4. Open the **YS-Freeform Sidebar** app and enable the sidebar.
 5. Grant the overlay permission if prompted.
 
-The module installs the APKs under `/system/priv-app/` and copies the system-server dex to
-`/data/system/ys_freeform/freeform.dex`.
+The module installs the APKs under `/system/priv-app/`, copies the system-server dex to
+`/data/system/ys_freeform/freeform.dex`, and registers its Zygisk native library.
 
 ## Uninstallation
 
-Remove the module in Magisk/KernelSU and reboot. The APKs and
-`/data/system/ys_freeform/` are removed with the module.
+Remove the module in Magisk / APatch / KernelSU and reboot. The installed APKs and the Zygisk
+library are removed with the module. If you also want to remove runtime state, delete
+`/data/system/ys_freeform/` and `/data/adb/ys-freeform.log`.
 
 ## Known limitations
 
@@ -78,19 +93,19 @@ Remove the module in Magisk/KernelSU and reboot. The APKs and
   privileged permissions that require the platform certificate are not granted.
 - **`INTERACT_ACROSS_USERS` may be unavailable.** The sidebar degrades to the current user
   when the permission is not granted.
-- **Vendor-specific secure-content listener.** The listener is registered
-  reflectively and skipped on AOSP/GSI builds that do not expose it.
+- **Secure-content listener is optional.** It is registered reflectively and skipped on
+  builds that do not expose `DisplaySecureContentListener`.
 - **Android 16 reflection assumptions.** `ZygoteMain` reads `DisplayManagerService` fields
   (`mSyncRoot`, `mContext`, `mHandler`, `mDisplayDeviceRepo`, `mLogicalDisplayMapper`,
   `mUiHandler`, `mFlags`). These match AOSP Android 16 but are not guaranteed on every OEM
   build.
-- **No local build validation.** The project has only been statically reviewed in this
-  repository.
 
 ## Troubleshooting
 
 - Check `/data/adb/ys-freeform.log` for module startup messages.
-- Check `logcat` for `YS-Freeform/ZygoteMain` and `YS-Freeform/` tags.
+- Check `/data/system/ys_freeform/ys-freeform.log` for system-server messages. The log is
+  truncated at every boot.
+- Check `logcat` for the `YS-Freeform/` tag.
 - If the module does not activate, confirm Zygisk is enabled and the device is ARM64.
 - If the sidebar does not start, confirm the overlay permission is granted.
 

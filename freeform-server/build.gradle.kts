@@ -41,7 +41,6 @@ android {
 
 dependencies {
     implementation("com.github.vova7878.ZygoteLoader:runtime:v1.1.0")
-    implementation(libs.gson)
     implementation(project(":service"))
     implementation(libs.hiddenapirefineruntime)
     compileOnly(project(":hidden-api"))

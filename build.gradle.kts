@@ -8,7 +8,6 @@ plugins {
     alias(libs.plugins.kotlinAndroid) apply false
     alias(libs.plugins.androidLibrary) apply false
     alias(libs.plugins.hiddenApiRefine) apply false
-    alias(libs.plugins.ksp) apply false
 }
 
 val androidTargetSdkVersion by extra(34)

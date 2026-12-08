@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Mi-Freeform"
+rootProject.name = "YS-Freeform"
 include(
     ":app",
     ":freeform-server",
