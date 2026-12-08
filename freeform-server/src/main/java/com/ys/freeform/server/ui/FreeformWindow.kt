@@ -65,7 +65,7 @@ class FreeformWindow(
         // on Android 16, while the compile-time stub used to declare void, so the hidden-class call
         // was linked as quitSafely()V and threw NoSuchMethodError inside system_server. Going
         // through the public Looper API keeps the descriptor stable.
-        runCatching { workerHandler.looper?.quitSafely() }
+        runCatching { workerHandler.looper.quitSafely() }
             .onFailure { Log.e(TAG, "quit worker looper failed", it) }
     }
     /**
