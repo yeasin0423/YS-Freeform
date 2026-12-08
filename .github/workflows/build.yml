@@ -28,6 +28,14 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          # AGP 8.1.1 (sdklib 31.1.1) only understands package.xml namespace
+          # versions up to 3, while current sdkmanager releases also declare
+          # newer, unused namespaces (for example repo/common/04). Drop only
+          # those unreferenced declarations so AGP stops printing the benign
+          # "SDK processing" warning. Referenced namespaces are preserved.
+          python3 scripts/normalize-sdk-package-xml.py \
+            "$ANDROID_HOME/platforms" \
+            "$ANDROID_HOME/build-tools"
 
       - name: Build core and system-server module
         run: ./gradlew :app:assembleDebug :freeform-server:assembleRelease --stacktrace
