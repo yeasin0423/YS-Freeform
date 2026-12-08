@@ -232,26 +232,38 @@ class FreeformWindow(
             java.lang.reflect.Proxy.newProxyInstance(
                 listenerClass.classLoader,
                 arrayOf(listenerClass)
-            ) { _, method, args ->
-                if (method.name == "onDisplayHasSecureWindowOnScreenChanged" && args != null) {
-                    val changedDisplayId = args[0] as Int
-                    val hasSecureWindowOnScreen = args[1] as Boolean
-                    handler.post {
-                        runCatching {
-                            if (changedDisplayId != displayId) return@post
-                            windowParams.flags = if (hasSecureWindowOnScreen) {
-                                windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
-                            } else {
-                                windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+            ) { proxy, method, args ->
+                when (method.name) {
+                    "onDisplayHasSecureWindowOnScreenChanged" -> {
+                        val changedDisplayId = args?.getOrNull(0) as? Int
+                        val hasSecureWindowOnScreen = args?.getOrNull(1) as? Boolean
+                        if (changedDisplayId != null && hasSecureWindowOnScreen != null) {
+                            handler.post {
+                                runCatching {
+                                    if (changedDisplayId != displayId) return@post
+                                    windowParams.flags = if (hasSecureWindowOnScreen) {
+                                        windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
+                                    } else {
+                                        windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+                                    }
+                                    windowManager.updateViewLayout(freeformLayout, windowParams)
+                                }.onFailure { Log.e(TAG, "secure content update failed: $it") }
                             }
-                            windowManager.updateViewLayout(freeformLayout, windowParams)
-                        }.onFailure { Log.e(TAG, "secure content update failed: $it") }
+                        }
+                        null
                     }
+                    // WindowManagerService keeps these listeners in an ArraySet, which calls
+                    // hashCode() (and equals() when removing) on the proxy. If the handler
+                    // returns null for hashCode(), the lookup unboxes it and throws a
+                    // NullPointerException inside system_server.
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.getOrNull(0)
+                    "toString" -> "YSFreeformDisplaySecureContentListener"
+                    else -> null
                 }
-                null
             }
         }.onFailure {
-            Log.w(TAG, "secure-content listener unavailable on this framework: $it")
+            Log.w(TAG, "secure-content listener unavailable on this framework", it.cause ?: it)
         }.getOrNull()
     }
 
@@ -263,7 +275,7 @@ class FreeformWindow(
                 .getMethod("registerDisplaySecureContentListener", listenerClass)
                 .invoke(windowManagerInt, listener)
         }.onFailure {
-            Log.w(TAG, "registerDisplaySecureContentListener unavailable: $it")
+            Log.w(TAG, "registerDisplaySecureContentListener unavailable", it.cause ?: it)
         }
     }
 
@@ -275,7 +287,7 @@ class FreeformWindow(
                 .getMethod("unregisterDisplaySecureContentListener", listenerClass)
                 .invoke(windowManagerInt, listener)
         }.onFailure {
-            Log.w(TAG, "unregisterDisplaySecureContentListener unavailable: $it")
+            Log.w(TAG, "unregisterDisplaySecureContentListener unavailable", it.cause ?: it)
         }
     }
 
