@@ -66,16 +66,25 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         Log.d(TAG, "startAppInYSFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
         // The input/window services may not exist yet when the display service is first seen.
         SystemServiceHolder.init();
-        FreeformWindowManager.addWindow(
-                handler, systemContext,
-                packageName, activityName, userId, taskId, pendingIntent,
-                width, height, densityDpi);
+        try {
+            FreeformWindowManager.addWindow(
+                    handler, systemContext,
+                    packageName, activityName, userId, taskId, pendingIntent,
+                    width, height, densityDpi);
+        } catch (Throwable error) {
+            // Binder entry points must not throw into system_server's binder threads.
+            Log.e(TAG, "startAppInFreeform failed", error);
+        }
     }
 
     @Override
     public void removeFreeform(String freeformId) {
         enforceFrontendCaller();
-        FreeformWindowManager.removeWindow(freeformId, true /*close*/);
+        try {
+            FreeformWindowManager.removeWindow(freeformId, true /*close*/);
+        } catch (Throwable error) {
+            Log.e(TAG, "removeFreeform failed", error);
+        }
     }
 
     @Override
@@ -86,24 +95,36 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             IYSFreeformDisplayCallback callback
     ) {
         enforceSystemCaller();
-        displayManager.createFreeformLocked(
-                name, callback,
-                width, height, densityDpi,
-                secure, ownContentOnly, shouldShowSystemDecorations,
-                surface, refreshRate, presentationDeadlineNanos
-        );
+        try {
+            displayManager.createFreeformLocked(
+                    name, callback,
+                    width, height, densityDpi,
+                    secure, ownContentOnly, shouldShowSystemDecorations,
+                    surface, refreshRate, presentationDeadlineNanos
+            );
+        } catch (Throwable error) {
+            Log.e(TAG, "createFreeformInUser failed", error);
+        }
     }
 
     @Override
     public void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) {
         enforceSystemCaller();
-        displayManager.resizeFreeform(appToken, width, height, densityDpi);
+        try {
+            displayManager.resizeFreeform(appToken, width, height, densityDpi);
+        } catch (Throwable error) {
+            Log.e(TAG, "resizeFreeform failed", error);
+        }
     }
 
     @Override
     public void releaseFreeform(IBinder appToken) {
         enforceSystemCaller();
-        displayManager.releaseFreeform(appToken);
+        try {
+            displayManager.releaseFreeform(appToken);
+        } catch (Throwable error) {
+            Log.e(TAG, "releaseFreeform failed", error);
+        }
     }
 
     @Override

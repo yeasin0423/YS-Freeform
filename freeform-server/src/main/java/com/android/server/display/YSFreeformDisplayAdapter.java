@@ -209,6 +209,11 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
                 mMode = buildMode(width, height, mRefreshRate);
                 mDensityDpi = densityDpi;
                 mInfo = null;
+                // Match VirtualDisplayAdapter: the next traversal applies the new size through
+                // setDisplaySize(). LogicalDisplay only calls configureDisplaySizeLocked() for
+                // this device when synced resolution switching is enabled, otherwise the visual
+                // scale is still handled by the output surface's buffer size.
+                mPendingChanges |= PENDING_RESIZE;
             }
         }
 

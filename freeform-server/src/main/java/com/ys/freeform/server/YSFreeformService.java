@@ -2,6 +2,7 @@ package com.ys.freeform.server;
 
 import static com.ys.freeform.server.util.Debug.dlog;
 
+import android.util.Log;
 import android.view.InputEvent;
 import android.view.Surface;
 
@@ -29,11 +30,16 @@ public class YSFreeformService {
     }
 
     public void injectInputEvent(InputEvent event, int displayId) {
+        // This runs on a system_server handler: never let a failed injection take down the
+        // process. Each touch event would otherwise be able to kill the whole framework.
         try {
             InputEvent.class.getMethod("setDisplayId", int.class).invoke(event, displayId);
-            SystemServiceHolder.inputManagerService.injectInputEvent(event, 0);
+            if (!SystemServiceHolder.inputManagerService.injectInputEvent(event, 0)) {
+                Log.w(TAG, "injectInputEvent returned false: displayId=" + displayId
+                        + " event=" + event);
+            }
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            Log.e(TAG, "injectInputEvent failed: displayId=" + displayId + " event=" + event, e);
         }
     }
 

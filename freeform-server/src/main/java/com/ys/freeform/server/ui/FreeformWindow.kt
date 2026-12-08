@@ -54,13 +54,20 @@ class FreeformWindow(
     var defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
+        Log.i(TAG, "releaseDisplayRunnable: release ${getFreeformId()}, displayId=$displayId")
         runCatching {
             YSFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
         }.onFailure { exception ->
             Log.e(TAG, "releaseFreeform failed", exception)
         }
+        Log.i(TAG, "releaseDisplayRunnable: display released")
         handler.post { removeView(false) }
-        workerThread.quitSafely()
+        // Do not call ServiceThread.quitSafely() here: HandlerThread.quitSafely() returns boolean
+        // on Android 16, while the compile-time stub used to declare void, so the hidden-class call
+        // was linked as quitSafely()V and threw NoSuchMethodError inside system_server. Going
+        // through the public Looper API keeps the descriptor stable.
+        runCatching { workerHandler.looper?.quitSafely() }
+            .onFailure { Log.e(TAG, "quit worker looper failed", it) }
     }
     /**
      * For calls into the activity task manager and the display manager: those are synchronous and
@@ -76,15 +83,17 @@ class FreeformWindow(
         override fun onRotationChanged(rotation: Int) {
             dlog(TAG, "onRotationChanged($rotation)")
             handler.post {
-                defaultDisplayWidth = context.resources.displayMetrics.widthPixels
-                defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-                defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
-                measureSize()
-                changeOrientation()
-                if (freeformConfig.isHangUp) toMinimizedIcon()
-                else makeSureFreeformInScreen()
-                measureScale()
-                resizeFreeformDisplay()
+                runCatching {
+                    defaultDisplayWidth = context.resources.displayMetrics.widthPixels
+                    defaultDisplayHeight = context.resources.displayMetrics.heightPixels
+                    defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
+                    measureSize()
+                    changeOrientation()
+                    if (freeformConfig.isHangUp) toMinimizedIcon()
+                    else makeSureFreeformInScreen()
+                    measureScale()
+                    resizeFreeformDisplay()
+                }.onFailure { Log.e(TAG, "onRotationChanged handling failed", it) }
             }
         }
     }
@@ -147,11 +156,15 @@ class FreeformWindow(
                 runCatching { destroy("onSurfaceTextureAvailable:createDisplay failed") }
             }
         }
-        surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+        runCatching {
+            surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+        }.onFailure { Log.e(TAG, "setDefaultBufferSize failed", it) }
     }
 
     override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-        surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+        runCatching {
+            surfaceTexture.setDefaultBufferSize(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+        }.onFailure { Log.e(TAG, "setDefaultBufferSize failed", it) }
     }
 
     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
@@ -224,14 +237,15 @@ class FreeformWindow(
                     val changedDisplayId = args[0] as Int
                     val hasSecureWindowOnScreen = args[1] as Boolean
                     handler.post {
-                        if (changedDisplayId != displayId) return@post
-                        windowParams.flags = if (hasSecureWindowOnScreen) {
-                            windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
-                        } else {
-                            windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
-                        }
-                        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-                            .onFailure { Log.e(TAG, "updateViewLayout failed: $it") }
+                        runCatching {
+                            if (changedDisplayId != displayId) return@post
+                            windowParams.flags = if (hasSecureWindowOnScreen) {
+                                windowParams.flags or WindowManager.LayoutParams.FLAG_SECURE
+                            } else {
+                                windowParams.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+                            }
+                            windowManager.updateViewLayout(freeformLayout, windowParams)
+                        }.onFailure { Log.e(TAG, "secure content update failed: $it") }
                     }
                 }
                 null
@@ -267,39 +281,45 @@ class FreeformWindow(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(view: View, event: MotionEvent): Boolean {
-        val pointerCoords: Array<MotionEvent.PointerCoords?> = arrayOfNulls(event.pointerCount)
-        val pointerProperties: Array<MotionEvent.PointerProperties?> = arrayOfNulls(event.pointerCount)
-        for (i in 0 until event.pointerCount) {
-            val oldCoords = MotionEvent.PointerCoords()
-            val pointerProperty = MotionEvent.PointerProperties()
-            event.getPointerCoords(i, oldCoords)
-            event.getPointerProperties(i, pointerProperty)
-            pointerCoords[i] = oldCoords
-            pointerCoords[i]!!.apply {
-                x = oldCoords.x * freeformConfig.scale
-                y = oldCoords.y * freeformConfig.scale
+        // This runs on a system_server handler. A forwarding failure must only be logged.
+        runCatching {
+            val pointerCoords: Array<MotionEvent.PointerCoords?> = arrayOfNulls(event.pointerCount)
+            val pointerProperties: Array<MotionEvent.PointerProperties?> = arrayOfNulls(event.pointerCount)
+            for (i in 0 until event.pointerCount) {
+                val oldCoords = MotionEvent.PointerCoords()
+                val pointerProperty = MotionEvent.PointerProperties()
+                event.getPointerCoords(i, oldCoords)
+                event.getPointerProperties(i, pointerProperty)
+                pointerCoords[i] = oldCoords
+                pointerCoords[i]!!.apply {
+                    x = oldCoords.x * freeformConfig.scale
+                    y = oldCoords.y * freeformConfig.scale
+                }
+                pointerProperties[i] = pointerProperty
             }
-            pointerProperties[i] = pointerProperty
-        }
 
-        val newEvent = MotionEvent.obtain(
-            event.downTime,
-            event.eventTime,
-            event.action,
-            event.pointerCount,
-            pointerProperties,
-            pointerCoords,
-            event.metaState,
-            event.buttonState,
-            event.xPrecision,
-            event.yPrecision,
-            event.deviceId,
-            event.edgeFlags,
-            event.source,
-            event.flags
-        )
-        YSFreeformServiceHolder.touch(newEvent, displayId)
-        newEvent.recycle()
+            val newEvent = MotionEvent.obtain(
+                event.downTime,
+                event.eventTime,
+                event.action,
+                event.pointerCount,
+                pointerProperties,
+                pointerCoords,
+                event.metaState,
+                event.buttonState,
+                event.xPrecision,
+                event.yPrecision,
+                event.deviceId,
+                event.edgeFlags,
+                event.source,
+                event.flags
+            )
+            try {
+                YSFreeformServiceHolder.touch(newEvent, displayId)
+            } finally {
+                newEvent.recycle()
+            }
+        }.onFailure { Log.e(TAG, "touch forwarding failed", it) }
         return true
     }
 
@@ -498,16 +518,18 @@ class FreeformWindow(
 
     fun resizeFreeformDisplay() {
         workerHandler.post {
-            YSFreeformServiceHolder.resizeFreeform(
-                this@FreeformWindow,
-                freeformConfig.freeformWidth,
-                freeformConfig.freeformHeight,
-                freeformConfig.densityDpi
-            )
-            freeformView.surfaceTexture?.setDefaultBufferSize(
-                freeformConfig.freeformWidth,
-                freeformConfig.freeformHeight
-            )
+            runCatching {
+                YSFreeformServiceHolder.resizeFreeform(
+                    this@FreeformWindow,
+                    freeformConfig.freeformWidth,
+                    freeformConfig.freeformHeight,
+                    freeformConfig.densityDpi
+                )
+                freeformView.surfaceTexture?.setDefaultBufferSize(
+                    freeformConfig.freeformWidth,
+                    freeformConfig.freeformHeight
+                )
+            }.onFailure { Log.e(TAG, "resizeFreeformDisplay failed", it) }
         }
     }
 
@@ -532,7 +554,11 @@ class FreeformWindow(
      */
     @Suppress("UNUSED_EXPRESSION")
     fun postOnHandler(action: FreeformWindow.() -> Unit) {
-        handler.post { action() }
+        handler.post {
+            // Uncaught exceptions on the system handler kill system_server; keep them in the log.
+            runCatching { action() }
+                .onFailure { Log.e(TAG, "posted window action failed", it) }
+        }
     }
 
     /**
@@ -540,7 +566,10 @@ class FreeformWindow(
      */
     @Suppress("UNUSED_EXPRESSION")
     fun postOnWorkerHandler(action: FreeformWindow.() -> Unit) {
-        workerHandler.post { action() }
+        workerHandler.post {
+            runCatching { action() }
+                .onFailure { Log.e(TAG, "posted worker action failed", it) }
+        }
     }
 
     fun close() {
@@ -586,7 +615,8 @@ class FreeformWindow(
         runCatching {
             SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
         }.onFailure { Log.e(TAG, "removeRotationWatcher failed", it) }
-        FreeformWindowManager.removeWindow(getFreeformId())
+        runCatching { FreeformWindowManager.removeWindow(getFreeformId()) }
+            .onFailure { Log.e(TAG, "removeWindow failed", it) }
         runCatching { unregisterSecureContentListener() }
         // A task moving to another display still hangs from this display's hierarchy until the
         // transition finishes, so let that settle before pulling the display out from under it.

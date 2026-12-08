@@ -16,8 +16,14 @@ class FreeformTaskStackListener(
 
     var taskId = -1
 
+    // These callbacks are dispatched from the activity manager inside system_server, so a
+    // reflective failure must not escape and kill the process.
     private fun displayIdOf(taskInfo: ActivityManager.RunningTaskInfo): Int =
-        taskInfo.javaClass.getField("displayId").get(taskInfo) as Int
+        runCatching { taskInfo.javaClass.getField("displayId").get(taskInfo) as Int }
+            .getOrElse {
+                dlog(TAG, "cannot read displayId from $taskInfo: $it")
+                Display.INVALID_DISPLAY
+            }
 
     companion object {
         private const val TAG = "YS-Freeform/FreeformTaskStackListener"

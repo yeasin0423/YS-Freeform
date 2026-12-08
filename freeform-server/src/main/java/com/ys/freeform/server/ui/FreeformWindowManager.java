@@ -12,7 +12,9 @@ public class FreeformWindowManager {
     private static final HashMap<String, FreeformWindow> freeformWindows = new HashMap<>(1);
     private static final String TAG = "FreeformWindowManager";
 
-    public static void addWindow(
+    // Both the UI service thread and each window's own thread add/remove windows, so every
+    // access to the shared map has to be serialized or HashMap can corrupt itself.
+    public static synchronized void addWindow(
             Handler handler, Context context,
             String packageName, String activityName, int userId, int taskId,
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
@@ -34,13 +36,13 @@ public class FreeformWindowManager {
     /**
      * @param freeformId packageName,activityName,userId
      */
-    public static void removeWindow(String freeformId, Boolean close) {
+    public static synchronized void removeWindow(String freeformId, Boolean close) {
         FreeformWindow removedWindow = freeformWindows.remove(freeformId);
         if (close && removedWindow != null)
             removedWindow.close();
     }
 
-    public static void removeWindow(String freeformId) {
+    public static synchronized void removeWindow(String freeformId) {
         removeWindow(freeformId, false /*close*/);
     }
 }

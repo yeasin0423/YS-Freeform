@@ -8,5 +8,5 @@ public class ServiceThread extends Thread {
     }
     public Handler getThreadHandler() { throw new RuntimeException("Stub!"); }
     public Handler getHandler() { throw new RuntimeException("Stub!"); }
-    public void quitSafely() { throw new RuntimeException("Stub!"); }
+    public boolean quitSafely() { throw new RuntimeException("Stub!"); }
 }
