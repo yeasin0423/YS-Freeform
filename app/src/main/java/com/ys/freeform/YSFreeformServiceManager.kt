@@ -1,8 +1,6 @@
 package com.ys.freeform
 
 import android.app.PendingIntent
-import android.os.Build
-import android.os.IBinder
 import android.os.ServiceManager
 import android.util.Log
 import com.ys.freeform.IYSFreeformUIService

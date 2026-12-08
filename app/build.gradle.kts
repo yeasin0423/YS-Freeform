@@ -32,4 +32,5 @@ dependencies {
     implementation(libs.constraintlayout)
     implementation(libs.cardview)
     implementation(project(":service"))
+    compileOnly(project(":hidden-api"))
 }
