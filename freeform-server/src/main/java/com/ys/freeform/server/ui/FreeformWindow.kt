@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Process
 import android.util.Log
 import android.view.Display
+import android.view.GestureDetector
 import android.view.IRotationWatcher
 import android.view.MotionEvent
 import android.view.Surface
@@ -16,7 +17,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import com.android.server.LocalServices
 import com.android.server.ServiceThread
 import com.android.server.wm.WindowManagerInternal
@@ -46,12 +46,11 @@ class FreeformWindow(
     lateinit var freeformView: TextureView
     private lateinit var topBarView: View
     private lateinit var bottomBarView: View
-    private lateinit var minimizedIconContainer: View
-    private lateinit var minimizedIconImage: ImageView
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
     var defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
+    private val hangUpGestureListener = HangUpGestureListener(this)
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
         Log.i(TAG, "releaseDisplayRunnable: release ${getFreeformId()}, displayId=$displayId")
@@ -89,7 +88,7 @@ class FreeformWindow(
                     defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
                     measureSize()
                     changeOrientation()
-                    if (freeformConfig.isHangUp) toMinimizedIcon()
+                    if (freeformConfig.isHangUp) toHangUp()
                     else makeSureFreeformInScreen()
                     measureScale()
                     resizeFreeformDisplay()
@@ -107,9 +106,10 @@ class FreeformWindow(
         private const val DISPLAY_RELEASE_DELAY_MS = 500L
         private const val SIDEBAR_PACKAGE = "com.ys.sidebar"
         private const val ALL_APP_ACTIVITY = "com.ys.sidebar.ui.all_app.AllAppActivity"
-        private const val MINIMIZED_CONTAINER_WIDTH_DP = 88
-        private const val MINIMIZED_CONTAINER_HEIGHT_DP = 72
-        private const val MINIMIZED_PEEK_OFFSET_DP = 24
+        // The minimized window is a live, scaled-down copy of the real window. Cap it at about a
+        // third of the screen and inset it slightly from the edge it is docked to.
+        private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
+        private const val MINIMIZED_EDGE_MARGIN_DP = 8
     }
 
     init {
@@ -349,6 +349,24 @@ class FreeformWindow(
             }
             dlog(TAG, "measureSize: isPortrait=$isPortrait width=$width height=$height")
         }
+        updateHangUpSize()
+    }
+
+    /**
+     * Size of the live miniature window. It keeps the freeform window's aspect ratio so the app
+     * content is not distorted, and is capped at [MINIMIZED_MAX_SCREEN_FRACTION] of the screen.
+     */
+    fun updateHangUpSize() {
+        val maxWidth = (defaultDisplayWidth * MINIMIZED_MAX_SCREEN_FRACTION).roundToInt()
+        val maxHeight = (defaultDisplayHeight * MINIMIZED_MAX_SCREEN_FRACTION).roundToInt()
+        if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
+        val ratio = min(
+            maxWidth / freeformConfig.width.toFloat(),
+            maxHeight / freeformConfig.height.toFloat()
+        ).coerceAtMost(1f)
+        freeformConfig.hangUpWidth = max(1, (freeformConfig.width * ratio).roundToInt())
+        freeformConfig.hangUpHeight = max(1, (freeformConfig.height * ratio).roundToInt())
+        dlog(TAG, "updateHangUpSize: ${freeformConfig.hangUpWidth}x${freeformConfig.hangUpHeight}")
     }
 
     fun measureScale() {
@@ -373,8 +391,6 @@ class FreeformWindow(
         freeformRootView = resourceHolder.getLayoutChildViewByTag<FrameLayout>(freeformLayout, "freeform_root") ?: return false
         topBarView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "topBarView") ?: return false
         bottomBarView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "bottomBarView") ?: return false
-        minimizedIconContainer = resourceHolder.getLayoutChildViewByTag(freeformLayout, "minimizedIconContainer") ?: return false
-        minimizedIconImage = resourceHolder.getLayoutChildViewByTag(freeformLayout, "minimizedIconImage") ?: return false
         val middleView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "middleView") ?: return false
         val moveTouchListener = MoveTouchListener(this)
         topBarView.setOnTouchListener(moveTouchListener)
@@ -426,12 +442,14 @@ class FreeformWindow(
     }
 
     /**
-     * Called in system handler
+     * Minimize the window to a live, scaled-down copy of itself, or restore it.
+     * Called in system handler.
      */
     @SuppressLint("ClickableViewAccessibility")
     fun handleHangUp() {
-        dlog(TAG, "handleHangUp isHangUp=${freeformConfig.isHangUp}")
+        Log.i(TAG, "handleHangUp isHangUp=${freeformConfig.isHangUp}")
         if (freeformConfig.isHangUp) {
+            // Remember where the miniature was left so it can be dropped back there next time.
             freeformConfig.apply {
                 inHangUpX = windowParams.x
                 inHangUpY = windowParams.y
@@ -447,14 +465,17 @@ class FreeformWindow(
                 width = freeformConfig.width
                 height = freeformConfig.height
             }
-            windowManager.updateViewLayout(freeformLayout, windowParams)
-            minimizedIconContainer.setOnTouchListener(null)
-            minimizedIconContainer.visibility = View.GONE
-            freeformRootView.visibility = View.VISIBLE
+            freeformRootView.requestLayout()
             topBarView.visibility = View.VISIBLE
             bottomBarView.visibility = View.VISIBLE
             freeformConfig.isHangUp = false
             freeformView.setOnTouchListener(this)
+            Log.i(TAG, "restore: ${freeformConfig.width}x${freeformConfig.height} at (${windowParams.x},${windowParams.y})")
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "restore from minimized failed", it) }
+            // A rotation may have happened while minimized, so make sure the restored window is
+            // still reachable on the current screen.
+            makeSureFreeformInScreen()
         } else {
             freeformConfig.apply {
                 notInHangUpX = windowParams.x
@@ -462,53 +483,113 @@ class FreeformWindow(
             }
             topBarView.visibility = View.GONE
             bottomBarView.visibility = View.GONE
-            freeformRootView.visibility = View.GONE
-            minimizedIconContainer.visibility = View.VISIBLE
-            minimizedIconContainer.setOnTouchListener(MinimizedIconTouchListener(this))
-            windowParams.flags = windowParams.flags xor WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             freeformConfig.isHangUp = true
-            toMinimizedIcon()
+            toHangUp()
+            val gestureDetector = GestureDetector(context, hangUpGestureListener)
+            freeformView.setOnTouchListener { _, event ->
+                runCatching {
+                    gestureDetector.onTouchEvent(event)
+                    if (event.action == MotionEvent.ACTION_UP) makeSureFreeformInScreen()
+                }.onFailure { Log.e(TAG, "minimized gesture failed", it) }
+                true
+            }
         }
     }
 
     /**
-     * Called in system handler
+     * Shrink the window to its miniature size and dock it in the top-right corner (or wherever it
+     * was dragged before). The TextureView keeps rendering the live app content.
+     * Called in system handler.
      */
-    fun toMinimizedIcon() {
-        val appIcon =
-            runCatching { context.packageManager.getApplicationIcon(appConfig.packageName) }
-            .getOrElse { err ->
-                Log.e(TAG, "failed to load app icon: $err")
-                context.packageManager.defaultActivityIcon
-            }
-        val containerWidth = MINIMIZED_CONTAINER_WIDTH_DP.dpToPx(context).roundToInt()
-        val containerHeight = MINIMIZED_CONTAINER_HEIGHT_DP.dpToPx(context).roundToInt()
-        val peekOffset = MINIMIZED_PEEK_OFFSET_DP.dpToPx(context).roundToInt()
-        minimizedIconImage.setImageDrawable(appIcon)
+    fun toHangUp() {
+        updateHangUpSize()
+        val hangUpWidth = freeformConfig.hangUpWidth
+        val hangUpHeight = freeformConfig.hangUpHeight
+        val margin = MINIMIZED_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        // Window gravity is CENTER, so (0, 0) is the middle of the screen: a positive x moves
+        // right and a negative y moves up.
+        val defaultX = defaultDisplayWidth / 2 - hangUpWidth / 2 - margin
+        val defaultY = -(defaultDisplayHeight / 2 - hangUpHeight / 2) + statusBarHeight() + margin
         windowParams.apply {
-            width = containerWidth
-            height = containerHeight
-            x = if (freeformConfig.inHangUpX != -1) freeformConfig.inHangUpX
-                else defaultDisplayWidth / 2 - containerWidth / 2 + peekOffset
-            y = if (freeformConfig.inHangUpY != -1) freeformConfig.inHangUpY
-                else (-defaultDisplayHeight / 2 * 0.7).roundToInt()
+            width = WindowManager.LayoutParams.WRAP_CONTENT
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            x = if (freeformConfig.inHangUpX != NO_HANG_UP_POSITION) freeformConfig.inHangUpX
+                else defaultX
+            y = if (freeformConfig.inHangUpY != NO_HANG_UP_POSITION) freeformConfig.inHangUpY
+                else defaultY
+            // A minimized window is a preview, it must not take IME focus.
+            flags = flags and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM.inv()
+        }
+        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+            width = hangUpWidth
+            height = hangUpHeight
+        }
+        freeformRootView.requestLayout()
+        clampHangUpPosition()
+        freeformConfig.apply {
+            inHangUpX = windowParams.x
+            inHangUpY = windowParams.y
+        }
+        Log.i(TAG, "minimize: ${hangUpWidth}x${hangUpHeight} at (${windowParams.x},${windowParams.y})")
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "minimize: updateViewLayout failed", it) }
+    }
+
+    /** Keep the miniature fully on screen (and below the status bar) after a drag or rotation. */
+    fun clampHangUpPosition() {
+        val margin = MINIMIZED_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val maxX = max(0, defaultDisplayWidth / 2 - freeformConfig.hangUpWidth / 2 - margin)
+        val minY = -(defaultDisplayHeight / 2 - freeformConfig.hangUpHeight / 2) +
+                statusBarHeight() + margin
+        val maxY = max(minY, defaultDisplayHeight / 2 - freeformConfig.hangUpHeight / 2 - margin)
+        windowParams.x = windowParams.x.coerceIn(-maxX, maxX)
+        windowParams.y = windowParams.y.coerceIn(minY, maxY)
+    }
+
+    /** Height of the status bar, so the miniature is not hidden under it. */
+    @SuppressLint("DiscouragedApi")
+    private fun statusBarHeight(): Int = runCatching {
+        val resources = context.resources
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }.getOrDefault(0)
+
+    /** Move the miniature while it is being dragged. Called in system handler. */
+    fun moveHangUpTo(x: Int, y: Int) {
+        windowParams.x = x
+        windowParams.y = y
+        clampHangUpPosition()
+        freeformConfig.apply {
+            inHangUpX = windowParams.x
+            inHangUpY = windowParams.y
         }
         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-            .onFailure { Log.e(TAG, "$it") }
+            .onFailure { Log.e(TAG, "move minimized window failed", it) }
     }
 
     /**
      * Called in uiHandler
      */
     fun makeSureFreeformInScreen() {
-        if (freeformConfig.isHangUp) return
+        if (freeformConfig.isHangUp) {
+            clampHangUpPosition()
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "clamp minimized window failed", it) }
+            return
+        }
         val maxWidth = defaultDisplayWidth
         val maxHeight = (defaultDisplayHeight * 0.9).roundToInt()
-        if (freeformRootView.layoutParams.width > maxWidth || freeformRootView.layoutParams.height > maxHeight) {
-            freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-                width = min(freeformRootView.width, maxWidth)
-                height = min(freeformRootView.height, maxHeight)
+        val layoutParams = freeformRootView.layoutParams
+        if (layoutParams.width > maxWidth || layoutParams.height > maxHeight) {
+            freeformRootView.layoutParams = layoutParams.apply {
+                // Clamp the requested size, not the still-miniature measured size, which has not
+                // been laid out yet when restoring from the minimized state.
+                width = min(layoutParams.width, maxWidth)
+                height = min(layoutParams.height, maxHeight)
             }
+            freeformConfig.width = freeformRootView.layoutParams.width
+            freeformConfig.height = freeformRootView.layoutParams.height
+            freeformRootView.requestLayout()
         }
         if (windowParams.x < -(defaultDisplayWidth / 2)) FreeformAnimation.moveInScreenAnimator(windowParams.x, -(defaultDisplayWidth / 2), 300, true, this)
         else if (windowParams.x > (defaultDisplayWidth / 2)) FreeformAnimation.moveInScreenAnimator(windowParams.x, (defaultDisplayWidth / 2), 300, true, this)
@@ -538,10 +619,15 @@ class FreeformWindow(
      * Called in system handler
      */
     fun changeOrientation() {
-        if (freeformConfig.isHangUp) return
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = freeformConfig.width
-            height = freeformConfig.height
+            width = if (freeformConfig.isHangUp) freeformConfig.hangUpWidth else freeformConfig.width
+            height = if (freeformConfig.isHangUp) freeformConfig.hangUpHeight else freeformConfig.height
+        }
+        freeformRootView.requestLayout()
+        if (freeformConfig.isHangUp) {
+            clampHangUpPosition()
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "changeOrientation: update minimized failed", it) }
         }
     }
 

@@ -171,27 +171,28 @@ class FreeformTaskStackListener(
         if (taskId == this.taskId) {
             dlog(TAG, "onTaskRequestedOrientationChanged: $requestedOrientation")
             window.postOnHandler {
-                val max = max(freeformConfig.width, freeformConfig.height)
-                val min = min(freeformConfig.width, freeformConfig.height)
-                val maxHangUp = max(freeformConfig.hangUpWidth, freeformConfig.hangUpHeight)
-                val minHangUp = min(freeformConfig.hangUpWidth, freeformConfig.hangUpHeight)
+                val longest = max(freeformConfig.width, freeformConfig.height)
+                val shortest = min(freeformConfig.width, freeformConfig.height)
                 when (requestedOrientation) {
                     PORTRAIT -> {
                         dlog(TAG, "PORTRAIT")
-                        freeformConfig.width = min
-                        freeformConfig.height = max
-                        freeformConfig.hangUpWidth = minHangUp
-                        freeformConfig.hangUpHeight = maxHangUp
+                        freeformConfig.width = shortest
+                        freeformConfig.height = longest
                     }
                     LANDSCAPE_1, LANDSCAPE_2 -> {
                         dlog(TAG, "LANDSCAPE")
-                        freeformConfig.width = max
-                        freeformConfig.height = min
-                        freeformConfig.hangUpWidth = maxHangUp
-                        freeformConfig.hangUpHeight = minHangUp
+                        freeformConfig.width = longest
+                        freeformConfig.height = shortest
                     }
                 }
+                // Recompute the miniature from the new aspect ratio instead of just swapping it.
+                updateHangUpSize()
                 changeOrientation()
+                // The host window just changed shape. Resize the virtual display to the same
+                // aspect ratio, otherwise the TextureView stretches the old frame into the new
+                // window (and the mini preview is distorted too).
+                measureScale()
+                resizeFreeformDisplay()
             }
         }
     }

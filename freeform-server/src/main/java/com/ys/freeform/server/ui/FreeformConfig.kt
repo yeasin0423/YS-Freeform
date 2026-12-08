@@ -1,5 +1,11 @@
 package com.ys.freeform.server.ui
 
+/**
+ * Sentinel for [FreeformConfig.inHangUpX]/[FreeformConfig.inHangUpY] while the window has not
+ * been minimized yet, meaning "dock the miniature in the default corner".
+ */
+const val NO_HANG_UP_POSITION = Int.MIN_VALUE
+
 data class FreeformConfig @JvmOverloads constructor(
     var width: Int,
     var height: Int,
@@ -15,8 +21,9 @@ data class FreeformConfig @JvmOverloads constructor(
     // 记录挂起前的位置，以便恢复
     var notInHangUpX: Int = 0,
     var notInHangUpY: Int = 0,
-    var inHangUpX: Int = -1,
-    var inHangUpY: Int = -1,
+    // 记录挂起后的位置，以便再次挂起时恢复
+    var inHangUpX: Int = NO_HANG_UP_POSITION,
+    var inHangUpY: Int = NO_HANG_UP_POSITION,
     //小窗屏幕宽高，与view的比例
     var freeformWidth: Int = 1080,
     var freeformHeight: Int = 1920,

@@ -3,12 +3,11 @@ package com.ys.freeform.server.ui
 import android.annotation.SuppressLint
 import android.util.Log
 import android.view.Display
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -128,6 +127,7 @@ class ScaleTouchListener(private val window: FreeformWindow, private val isRight
                         window.freeformConfig.height = window.freeformRootView.layoutParams.height
                         window.postOnHandler { makeSureFreeformInScreen() }
                         window.measureScale()
+                        window.updateHangUpSize()
                         window.resizeFreeformDisplay()
                     }
                 }
@@ -137,39 +137,40 @@ class ScaleTouchListener(private val window: FreeformWindow, private val isRight
     }
 }
 
-class MinimizedIconTouchListener(private val window: FreeformWindow) : View.OnTouchListener {
+/**
+ * Drives the live miniature window: tap restores it, dragging moves it around the screen.
+ */
+class HangUpGestureListener(private val window: FreeformWindow) : GestureDetector.SimpleOnGestureListener() {
+    private var startX = 0
+    private var startY = 0
+    private var startRawX = 0f
     private var startRawY = 0f
-    private var startWindowY = 0
-    private var hasMoved = false
 
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouch(v: View, event: MotionEvent): Boolean {
-        runCatching {
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    startRawY = event.rawY
-                    startWindowY = window.windowParams.y
-                    hasMoved = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dy = event.rawY - startRawY
-                    if (abs(dy) > ViewConfiguration.get(v.context).scaledTouchSlop) {
-                        hasMoved = true
-                    }
-                    val iconSizePx = window.windowParams.height
-                    val maxY = window.defaultDisplayHeight / 2 - iconSizePx / 2
-                    val minY = -(window.defaultDisplayHeight / 2 - iconSizePx / 2)
-                    window.windowManager.updateViewLayout(window.freeformLayout, window.windowParams.apply {
-                        y = (startWindowY + dy).roundToInt().coerceIn(minY, maxY)
-                    })
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!hasMoved) {
-                        window.postOnHandler { handleHangUp() }
-                    }
-                }
-            }
-        }.onFailure { Log.e(TOUCH_TAG, "minimized icon touch failed", it) }
+    override fun onDown(e: MotionEvent): Boolean {
+        startX = window.windowParams.x
+        startY = window.windowParams.y
+        startRawX = e.rawX
+        startRawY = e.rawY
+        return true
+    }
+
+    override fun onSingleTapUp(e: MotionEvent): Boolean {
+        window.postOnHandler { handleHangUp() }
+        return true
+    }
+
+    override fun onScroll(
+        e1: MotionEvent?,
+        e2: MotionEvent,
+        distanceX: Float,
+        distanceY: Float
+    ): Boolean {
+        if (e1 == null) return true
+        // Track from the down position, not from the previous event, so the miniature follows
+        // the finger instead of jumping towards its origin on every move.
+        val x = (startX + e2.rawX - startRawX).roundToInt()
+        val y = (startY + e2.rawY - startRawY).roundToInt()
+        window.postOnHandler { moveHangUpTo(x, y) }
         return true
     }
 }
