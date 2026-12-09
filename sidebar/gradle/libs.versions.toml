@@ -1,8 +1,8 @@
 [versions]
 agp = "8.1.1"
-org-jetbrains-kotlin-android = "1.8.10"
+org-jetbrains-kotlin-android = "1.8.20"
 core-ktx = "1.10.1"
-ksp = "1.8.10-1.0.9"
+ksp = "1.8.20-1.0.10"
 lifecycle-viewmodel-ktx = "2.6.1"
 hidden-api-refine = "4.3.0"
 room = "2.5.1"
