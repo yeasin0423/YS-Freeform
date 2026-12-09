@@ -25,6 +25,7 @@ import com.ys.freeform.server.util.Debug.dlog
 import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.util.dpToPx
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -37,6 +38,8 @@ class FreeformWindow(
 ): TextureView.SurfaceTextureListener, IYSFreeformDisplayCallback.Stub(), View.OnTouchListener {
 
     var freeformTaskStackListener: FreeformTaskStackListener? = null
+    /** Task removal can be reported more than once; tear the window down only on the first one. */
+    private val destroyed = AtomicBoolean(false)
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     val windowManagerInt = LocalServices.getService(WindowManagerInternal::class.java)
     val windowParams = WindowManager.LayoutParams()
@@ -705,6 +708,10 @@ class FreeformWindow(
         shouldRemoveTask: Boolean = false,
         delayDisplayRelease: Boolean = false,
     ) {
+        // onTaskRemoved can arrive twice (once for the task and once while the display goes away),
+        // and the fallback destroyRunnable may race it. Unregistering the listener does not cancel
+        // callbacks that are already posted, so make the teardown itself idempotent.
+        if (!destroyed.compareAndSet(false, true)) return
         Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
         runCatching {
