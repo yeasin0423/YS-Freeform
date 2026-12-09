@@ -112,10 +112,10 @@ class FreeformWindow(
         private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
         private const val MINIMIZED_EDGE_MARGIN_DP = 8
         // The window keeps the screen's aspect ratio and occupies the same fraction of both axes.
-        private const val WINDOW_SCREEN_FRACTION = 0.7f
-        // Total height of the floating control strips above and below the content (2 x 48dp in
+        private const val WINDOW_SCREEN_FRACTION = 0.6f
+        // Total height of the floating control strips above and below the content (2 x 32dp in
         // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
-        private const val CONTROL_STRIP_TOTAL_DP = 96
+        private const val CONTROL_STRIP_TOTAL_DP = 64
     }
 
     init {

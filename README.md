@@ -27,7 +27,7 @@ system-server integration into a flashable Magisk / KernelSU / APatch module.
 | Target | Action |
 | --- | --- |
 | Top-right buttons | Maximize, minimize, close (left to right) |
-| Move handle, below the window on the left | Drag to move the window |
+| Move handle, below the window in the middle | Drag to move the window |
 | Back button, below the window on the right | Tap to go back |
 | Miniature | Tap to restore, drag to move |
 

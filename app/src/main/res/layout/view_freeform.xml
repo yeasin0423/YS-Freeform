@@ -26,6 +26,7 @@
         android:layout_width="wrap_content"
         android:layout_height="@dimen/window_control_strip_height"
         android:gravity="center_vertical|end"
+        android:layout_marginEnd="@dimen/window_control_edge_inset"
         android:orientation="horizontal"
         android:tag="topControlsView"
         app:layout_constraintBottom_toTopOf="@+id/freeformRoot"
@@ -36,7 +37,7 @@
             android:id="@+id/maximizeView"
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
-            android:background="@drawable/window_control_glow"
+            android:background="@drawable/window_control_glass_bg"
             android:clickable="true"
             android:contentDescription="@string/freeform_maximize"
             android:focusable="true"
@@ -48,7 +49,8 @@
             android:id="@+id/minimizeView"
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
-            android:background="@drawable/window_control_glow"
+            android:layout_marginStart="@dimen/window_control_spacing"
+            android:background="@drawable/window_control_glass_bg"
             android:clickable="true"
             android:contentDescription="@string/freeform_minimize"
             android:focusable="true"
@@ -60,7 +62,8 @@
             android:id="@+id/closeView"
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
-            android:background="@drawable/window_control_glow"
+            android:layout_marginStart="@dimen/window_control_spacing"
+            android:background="@drawable/window_control_glass_bg"
             android:clickable="true"
             android:contentDescription="@string/freeform_close"
             android:focusable="true"
@@ -80,12 +83,11 @@
         app:layout_constraintStart_toStartOf="@+id/freeformRoot"
         app:layout_constraintTop_toBottomOf="@+id/freeformRoot">
 
-        <!-- Tall touch target around the thin, gesture-bar style handle. -->
+        <!-- Full-strip touch target around the thin, gesture-bar style handle. -->
         <FrameLayout
             android:layout_width="@dimen/window_move_handle_width"
-            android:layout_height="@dimen/window_control_target_size"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="@dimen/window_control_edge_inset"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:contentDescription="@string/freeform_move"
@@ -95,7 +97,8 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/window_move_handle_height"
-                android:layout_gravity="center"
+                android:layout_gravity="center_horizontal|top"
+                android:layout_marginTop="@dimen/window_move_handle_top_margin"
                 android:background="@drawable/window_move_handle_bg"
                 android:elevation="2dp" />
         </FrameLayout>
@@ -104,13 +107,14 @@
             android:id="@+id/backView"
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
-            android:layout_gravity="end|center_vertical"
+            android:layout_gravity="end|top"
             android:layout_marginEnd="@dimen/window_control_edge_inset"
-            android:background="@drawable/window_control_glow"
             android:clickable="true"
             android:contentDescription="@string/freeform_back"
             android:focusable="true"
-            android:padding="@dimen/window_control_icon_padding"
+            android:paddingStart="@dimen/window_control_icon_padding"
+            android:paddingEnd="@dimen/window_control_icon_padding"
+            android:paddingBottom="@dimen/window_back_icon_bottom_padding"
             android:src="@drawable/ic_ys_back"
             android:tag="backView" />
     </FrameLayout>
