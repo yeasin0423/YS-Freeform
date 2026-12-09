@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="top_bar_height">20dp</dimen>
-    <dimen name="bottom_bar_height">28dp</dimen>
-    <dimen name="scale_width">28dp</dimen>
+    <!-- Floating controls around the window: 48dp strips above and below the app content. -->
+    <dimen name="window_control_strip_height">48dp</dimen>
+    <dimen name="window_control_target_size">40dp</dimen>
+    <dimen name="window_control_icon_padding">10dp</dimen>
+    <dimen name="window_control_edge_inset">10dp</dimen>
+    <dimen name="window_move_handle_width">64dp</dimen>
+    <dimen name="window_move_handle_height">5dp</dimen>
 </resources>

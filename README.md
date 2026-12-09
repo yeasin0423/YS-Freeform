@@ -14,7 +14,8 @@ system-server integration into a flashable Magisk / KernelSU / APatch module.
   by the app itself. No overlay-window substitution is used.
 - **Live miniature minimize.** Minimizing shrinks the running app into a live, scaled-down
   copy of the same window. Tap the miniature to restore it, or drag it anywhere on screen.
-- **Window controls.** Move, resize, minimize, restore, maximize, close, and back.
+- **Window controls.** Fixed-size windows with floating maximize, minimize and close buttons
+  above the window, plus a move handle and a back button below it.
 - **Rotation aware.** The virtual display and the miniature are resized when the app or the
   device changes orientation.
 - **Sidebar launcher.** A sidebar with an app picker opens apps directly in freeform.
@@ -25,13 +26,9 @@ system-server integration into a flashable Magisk / KernelSU / APatch module.
 
 | Target | Action |
 | --- | --- |
-| Top bar / middle bar | Drag to move the window |
-| Bottom-left corner | Drag to resize |
-| Bottom-right corner | Drag to resize |
-| Bottom-left button | Tap to close |
-| Bottom-left button | Long-press to maximize on the main display |
-| Bottom-right button | Tap to go back |
-| Bottom-right button | Long-press to minimize into the live miniature |
+| Top-right buttons | Maximize, minimize, close (left to right) |
+| Move handle, below the window on the left | Drag to move the window |
+| Back button, below the window on the right | Tap to go back |
 | Miniature | Tap to restore, drag to move |
 
 ## Architecture

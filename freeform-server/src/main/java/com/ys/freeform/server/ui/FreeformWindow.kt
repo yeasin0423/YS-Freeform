@@ -47,12 +47,11 @@ class FreeformWindow(
     lateinit var freeformLayout: ViewGroup
     lateinit var freeformRootView: ViewGroup
     lateinit var freeformView: TextureView
-    private lateinit var topBarView: View
-    private lateinit var bottomBarView: View
+    private lateinit var topControlsView: View
+    private lateinit var bottomControlsView: View
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-    var defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
     private val hangUpGestureListener = HangUpGestureListener(this)
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
@@ -88,7 +87,6 @@ class FreeformWindow(
                 runCatching {
                     defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                     defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-                    defaultDisplayRotation = context.display?.rotation ?: Surface.ROTATION_0
                     measureSize()
                     changeOrientation()
                     if (freeformConfig.isHangUp) toHangUp()
@@ -113,6 +111,11 @@ class FreeformWindow(
         // third of the screen and inset it slightly from the edge it is docked to.
         private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
         private const val MINIMIZED_EDGE_MARGIN_DP = 8
+        // The window keeps the screen's aspect ratio and occupies the same fraction of both axes.
+        private const val WINDOW_SCREEN_FRACTION = 0.7f
+        // Total height of the floating control strips above and below the content (2 x 48dp in
+        // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
+        private const val CONTROL_STRIP_TOTAL_DP = 96
     }
 
     init {
@@ -352,19 +355,53 @@ class FreeformWindow(
     }
 
     fun measureSize() {
-        val isPortrait = defaultDisplayRotation == Surface.ROTATION_0 ||
-                defaultDisplayRotation == Surface.ROTATION_180
         freeformConfig.apply {
-            height = (defaultDisplayHeight * (if (isPortrait) 0.4 else 0.7)).roundToInt()
-            width = if (isPortrait) {
-                (defaultDisplayWidth * 0.7).roundToInt()
-            } else {
-                // preserving the aspect ratio
-                defaultDisplayHeight * defaultDisplayHeight / defaultDisplayWidth
-            }
-            dlog(TAG, "measureSize: isPortrait=$isPortrait width=$width height=$height")
+            width = (defaultDisplayWidth * WINDOW_SCREEN_FRACTION).roundToInt()
+            height = (defaultDisplayHeight * WINDOW_SCREEN_FRACTION).roundToInt()
+            dlog(TAG, "measureSize: width=$width height=$height")
         }
         updateHangUpSize()
+    }
+
+    /**
+     * Size the window for the orientation the app requested. The window always keeps the screen's
+     * aspect ratio, so a portrait request uses the screen's short side for width and its long side
+     * for height, and a landscape request swaps them. Computing this from the screen (instead of
+     * swapping the current size) keeps repeated orientation changes from shrinking the window.
+     */
+    fun applyNaturalSize(portrait: Boolean) {
+        val short = (min(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_SCREEN_FRACTION).roundToInt()
+        val long = (max(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_SCREEN_FRACTION).roundToInt()
+        if (portrait) {
+            freeformConfig.width = short
+            freeformConfig.height = long
+        } else {
+            freeformConfig.width = long
+            freeformConfig.height = short
+        }
+        dlog(TAG, "applyNaturalSize: portrait=$portrait ${freeformConfig.width}x${freeformConfig.height}")
+    }
+
+    /**
+     * Keep the window reachable when an app requests the other orientation while the fixed-size
+     * window would not fit on the current screen. The floating control strips are not part of
+     * [freeformConfig], so subtract them from the available height.
+     */
+    fun fitFreeformWindowToScreen() {
+        val strips = max(
+            topControlsView.height + bottomControlsView.height,
+            CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
+        )
+        val maxWidth = defaultDisplayWidth
+        val maxHeight = (defaultDisplayHeight - strips).coerceAtLeast(1)
+        if (freeformConfig.width <= maxWidth && freeformConfig.height <= maxHeight) return
+        val fit = min(
+            maxWidth.toFloat() / freeformConfig.width,
+            maxHeight.toFloat() / freeformConfig.height
+        )
+        freeformConfig.width = (freeformConfig.width * fit).roundToInt()
+        freeformConfig.height = (freeformConfig.height * fit).roundToInt()
+        dlog(TAG, "fitFreeformWindowToScreen: ${freeformConfig.width}x${freeformConfig.height}")
     }
 
     /**
@@ -404,25 +441,25 @@ class FreeformWindow(
         val tmpFreeformLayout = resourceHolder.getLayout(FREEFORM_LAYOUT) ?: return false
         freeformLayout = tmpFreeformLayout
         freeformRootView = resourceHolder.getLayoutChildViewByTag<FrameLayout>(freeformLayout, "freeform_root") ?: return false
-        topBarView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "topBarView") ?: return false
-        bottomBarView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "bottomBarView") ?: return false
-        val middleView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "middleView") ?: return false
-        val moveTouchListener = MoveTouchListener(this)
-        topBarView.setOnTouchListener(moveTouchListener)
-        middleView.setOnTouchListener(moveTouchListener)
-        val leftView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "leftView") ?: return false
-        val rightView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "rightView") ?: return false
-        val leftScaleView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "leftScaleView") ?: return false
-        val rightScaleView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "rightScaleView") ?: return false
-        leftView.setOnClickListener(LeftViewClickListener(this))
-        if (!(appConfig.packageName == SIDEBAR_PACKAGE && appConfig.activityName == ALL_APP_ACTIVITY)) {
-            // Sidebar all apps activity should not be fullscreen and not allowed to be minimized.
-            leftView.setOnLongClickListener(LeftViewLongClickListener(this))
-            rightView.setOnLongClickListener(RightViewLongClickListener(this))
-            rightView.setOnClickListener(RightViewClickListener(this))
+        topControlsView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "topControlsView") ?: return false
+        bottomControlsView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "bottomControlsView") ?: return false
+        val moveHandleView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "moveHandleView") ?: return false
+        moveHandleView.setOnTouchListener(MoveTouchListener(this))
+        val maximizeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "maximizeView") ?: return false
+        val minimizeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "minimizeView") ?: return false
+        val closeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "closeView") ?: return false
+        val backView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "backView") ?: return false
+        closeView.setOnClickListener(CloseClickListener(this))
+        if (appConfig.packageName == SIDEBAR_PACKAGE && appConfig.activityName == ALL_APP_ACTIVITY) {
+            // The sidebar's all-apps window is the app drawer itself: only closing it makes sense.
+            maximizeView.visibility = View.GONE
+            minimizeView.visibility = View.GONE
+            backView.visibility = View.GONE
+        } else {
+            maximizeView.setOnClickListener(MaximizeClickListener(this))
+            minimizeView.setOnClickListener(MinimizeClickListener(this))
+            backView.setOnClickListener(BackClickListener(this))
         }
-        leftScaleView.setOnTouchListener(ScaleTouchListener(this, false))
-        rightScaleView.setOnTouchListener(ScaleTouchListener(this))
 
         freeformView = FreeformTextureView(context).apply {
             setOnTouchListener(this@FreeformWindow)
@@ -481,8 +518,8 @@ class FreeformWindow(
                 height = freeformConfig.height
             }
             freeformRootView.requestLayout()
-            topBarView.visibility = View.VISIBLE
-            bottomBarView.visibility = View.VISIBLE
+            topControlsView.visibility = View.VISIBLE
+            bottomControlsView.visibility = View.VISIBLE
             freeformConfig.isHangUp = false
             freeformView.setOnTouchListener(this)
             Log.i(TAG, "restore: ${freeformConfig.width}x${freeformConfig.height} at (${windowParams.x},${windowParams.y})")
@@ -496,8 +533,8 @@ class FreeformWindow(
                 notInHangUpX = windowParams.x
                 notInHangUpY = windowParams.y
             }
-            topBarView.visibility = View.GONE
-            bottomBarView.visibility = View.GONE
+            topControlsView.visibility = View.GONE
+            bottomControlsView.visibility = View.GONE
             freeformConfig.isHangUp = true
             toHangUp()
             val gestureDetector = GestureDetector(context, hangUpGestureListener)

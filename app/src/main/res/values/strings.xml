@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">YS-Freeform</string>
+    <string name="freeform_maximize">Maximize</string>
+    <string name="freeform_minimize">Minimize</string>
+    <string name="freeform_close">Close</string>
+    <string name="freeform_back">Back</string>
+    <string name="freeform_move">Move window</string>
 </resources>

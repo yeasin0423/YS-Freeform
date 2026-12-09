@@ -6,8 +6,6 @@ import android.content.ComponentName
 import android.view.Display
 import android.window.TaskSnapshot
 import com.ys.freeform.server.util.Debug.dlog
-import kotlin.math.max
-import kotlin.math.min
 
 class FreeformTaskStackListener(
     private val displayId: Int,
@@ -171,20 +169,19 @@ class FreeformTaskStackListener(
         if (taskId == this.taskId) {
             dlog(TAG, "onTaskRequestedOrientationChanged: $requestedOrientation")
             window.postOnHandler {
-                val longest = max(freeformConfig.width, freeformConfig.height)
-                val shortest = min(freeformConfig.width, freeformConfig.height)
                 when (requestedOrientation) {
                     PORTRAIT -> {
                         dlog(TAG, "PORTRAIT")
-                        freeformConfig.width = shortest
-                        freeformConfig.height = longest
+                        applyNaturalSize(portrait = true)
                     }
                     LANDSCAPE_1, LANDSCAPE_2 -> {
                         dlog(TAG, "LANDSCAPE")
-                        freeformConfig.width = longest
-                        freeformConfig.height = shortest
+                        applyNaturalSize(portrait = false)
                     }
                 }
+                // A fixed-size window cannot always take the app's requested shape: fit it to the
+                // screen before resizing the host window.
+                fitFreeformWindowToScreen()
                 // Recompute the miniature from the new aspect ratio instead of just swapping it.
                 updateHangUpSize()
                 changeOrientation()

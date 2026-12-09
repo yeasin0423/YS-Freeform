@@ -1,157 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
+    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    app:cardCornerRadius="16dp">
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:layout_width="match_parent"
+    <!--
+        The app content. It is the only part that belongs to the virtual display, so the floating
+        controls live outside it: three window buttons above the top edge, the move handle and the
+        back button below the bottom edge.
+    -->
+    <FrameLayout
+        android:id="@+id/freeformRoot"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:background="@drawable/freeform_content_bg"
+        android:clipToOutline="true"
+        android:tag="freeform_root"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/topControls" />
 
-        <LinearLayout
-            android:id="@+id/topBarView"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/top_bar_height"
-            android:background="@drawable/color_background"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:tag="topBarView"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+    <LinearLayout
+        android:id="@+id/topControls"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/window_control_strip_height"
+        android:gravity="center_vertical|end"
+        android:orientation="horizontal"
+        android:tag="topControlsView"
+        app:layout_constraintBottom_toTopOf="@+id/freeformRoot"
+        app:layout_constraintEnd_toEndOf="@+id/freeformRoot"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/maximizeView"
+            android:layout_width="@dimen/window_control_target_size"
+            android:layout_height="@dimen/window_control_target_size"
+            android:background="@drawable/window_control_glow"
+            android:clickable="true"
+            android:contentDescription="@string/freeform_maximize"
+            android:focusable="true"
+            android:padding="@dimen/window_control_icon_padding"
+            android:src="@drawable/ic_ys_maximize"
+            android:tag="maximizeView" />
+
+        <ImageView
+            android:id="@+id/minimizeView"
+            android:layout_width="@dimen/window_control_target_size"
+            android:layout_height="@dimen/window_control_target_size"
+            android:background="@drawable/window_control_glow"
+            android:clickable="true"
+            android:contentDescription="@string/freeform_minimize"
+            android:focusable="true"
+            android:padding="@dimen/window_control_icon_padding"
+            android:src="@drawable/ic_ys_minimize"
+            android:tag="minimizeView" />
+
+        <ImageView
+            android:id="@+id/closeView"
+            android:layout_width="@dimen/window_control_target_size"
+            android:layout_height="@dimen/window_control_target_size"
+            android:background="@drawable/window_control_glow"
+            android:clickable="true"
+            android:contentDescription="@string/freeform_close"
+            android:focusable="true"
+            android:padding="@dimen/window_control_icon_padding"
+            android:src="@drawable/ic_ys_close"
+            android:tag="closeView" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/bottomControls"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/window_control_strip_height"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:tag="bottomControlsView"
+        app:layout_constraintEnd_toEndOf="@+id/freeformRoot"
+        app:layout_constraintStart_toStartOf="@+id/freeformRoot"
+        app:layout_constraintTop_toBottomOf="@+id/freeformRoot">
+
+        <!-- Tall touch target around the thin, gesture-bar style handle. -->
+        <FrameLayout
+            android:layout_width="@dimen/window_move_handle_width"
+            android:layout_height="@dimen/window_control_target_size"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="@dimen/window_control_edge_inset"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:contentDescription="@string/freeform_move"
+            android:focusable="true"
+            android:tag="moveHandleView">
 
             <View
-                android:layout_width="48dp"
-                android:layout_height="2dp"
-                android:background="@drawable/bar_corners_bg" />
-        </LinearLayout>
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/window_move_handle_height"
+                android:layout_gravity="center"
+                android:background="@drawable/window_move_handle_bg"
+                android:elevation="2dp" />
+        </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/freeform_root"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:tag="freeform_root"
-            app:layout_constraintBottom_toTopOf="@+id/bottomBar"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/topBarView" />
+        <ImageView
+            android:id="@+id/backView"
+            android:layout_width="@dimen/window_control_target_size"
+            android:layout_height="@dimen/window_control_target_size"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="@dimen/window_control_edge_inset"
+            android:background="@drawable/window_control_glow"
+            android:clickable="true"
+            android:contentDescription="@string/freeform_back"
+            android:focusable="true"
+            android:padding="@dimen/window_control_icon_padding"
+            android:src="@drawable/ic_ys_back"
+            android:tag="backView" />
+    </FrameLayout>
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/bottomBar"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/bottom_bar_height"
-            android:background="@drawable/color_background"
-            android:gravity="center"
-            android:tag="bottomBarView"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <LinearLayout
-                android:id="@+id/leftScale"
-                android:layout_width="@dimen/scale_width"
-                android:layout_height="0dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:tag="leftScaleView"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <View
-                    android:layout_width="4dp"
-                    android:layout_height="4dp"
-                    android:background="@drawable/bar_corners_bg" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/leftView"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:tag="leftView"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@+id/guideline2"
-                app:layout_constraintStart_toEndOf="@id/leftScale"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <View
-                    android:layout_width="4dp"
-                    android:layout_height="4dp"
-                    android:background="@drawable/bar_corners_bg" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/middleView"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:tag="middleView"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@+id/guideline3"
-                app:layout_constraintStart_toStartOf="@+id/guideline2"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <View
-                    android:layout_width="48dp"
-                    android:layout_height="2dp"
-                    android:background="@drawable/bar_corners_bg" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/rightView"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:tag="rightView"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@+id/rightScale"
-                app:layout_constraintStart_toStartOf="@+id/guideline3"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <View
-                    android:layout_width="4dp"
-                    android:layout_height="4dp"
-                    android:background="@drawable/bar_corners_bg" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/rightScale"
-                android:layout_width="@dimen/scale_width"
-                android:layout_height="0dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:tag="rightScaleView"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <View
-                    android:layout_width="4dp"
-                    android:layout_height="4dp"
-                    android:background="@drawable/bar_corners_bg" />
-            </LinearLayout>
-
-            <androidx.constraintlayout.widget.Guideline
-                android:id="@+id/guideline2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                app:layout_constraintGuide_percent="0.33" />
-
-            <androidx.constraintlayout.widget.Guideline
-                android:id="@+id/guideline3"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                app:layout_constraintGuide_percent="0.67" />
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
-
-</androidx.cardview.widget.CardView>
+</androidx.constraintlayout.widget.ConstraintLayout>

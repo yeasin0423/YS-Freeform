@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A soft dark halo behind a white glyph so it stays readable on light app content. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:centerColor="#1A000000"
+        android:endColor="#00000000"
+        android:gradientRadius="24dp"
+        android:startColor="#3D000000"
+        android:type="radial" />
+</shape>
