@@ -122,11 +122,18 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Balances the iconify button so the move handle itself stays centered. -->
-            <View
+            <ImageView
+                android:id="@+id/iconifyView"
                 android:layout_width="@dimen/window_control_target_size"
-                android:layout_height="1dp"
-                android:layout_marginEnd="@dimen/window_control_spacing" />
+                android:layout_height="@dimen/window_control_target_size"
+                android:layout_marginEnd="@dimen/window_control_spacing"
+                android:background="@drawable/window_control_glass_bg"
+                android:clickable="true"
+                android:contentDescription="@string/freeform_iconify"
+                android:focusable="true"
+                android:padding="@dimen/window_control_icon_padding"
+                android:src="@drawable/ic_ys_iconify"
+                android:tag="iconifyView" />
 
             <FrameLayout
                 android:layout_width="@dimen/window_move_handle_width"
@@ -145,18 +152,11 @@
                     android:elevation="2dp" />
             </FrameLayout>
 
-            <ImageView
-                android:id="@+id/iconifyView"
+            <!-- Balances the iconify button so the move handle itself stays centered. -->
+            <View
                 android:layout_width="@dimen/window_control_target_size"
-                android:layout_height="@dimen/window_control_target_size"
-                android:layout_marginStart="@dimen/window_control_spacing"
-                android:background="@drawable/window_control_glass_bg"
-                android:clickable="true"
-                android:contentDescription="@string/freeform_iconify"
-                android:focusable="true"
-                android:padding="@dimen/window_control_icon_padding"
-                android:src="@drawable/ic_ys_iconify"
-                android:tag="iconifyView" />
+                android:layout_height="1dp"
+                android:layout_marginStart="@dimen/window_control_spacing" />
         </LinearLayout>
 
         <ImageView

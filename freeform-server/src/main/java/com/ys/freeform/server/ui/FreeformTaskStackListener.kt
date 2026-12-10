@@ -5,6 +5,7 @@ import android.app.ITaskStackListener
 import android.content.ComponentName
 import android.view.Display
 import android.window.TaskSnapshot
+import com.ys.freeform.server.ActivityRelaunchGuard
 import com.ys.freeform.server.util.Debug.dlog
 
 class FreeformTaskStackListener(
@@ -92,6 +93,9 @@ class FreeformTaskStackListener(
         val info = taskInfo ?: return
         val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
+            // Covers apps launched straight onto the freeform display: mark touchscreen as
+            // handled now so maximizing them back to the default display does not relaunch them.
+            ActivityRelaunchGuard.markTouchscreenHandled(info.taskId)
             // TODO: move to android.provider.Settings
             // if (FreeformWindowManager.settings.showImeInFreeform) {
             //     SystemServiceHolder.windowManager.setDisplayImePolicy(displayId, 0)
@@ -186,6 +190,7 @@ class FreeformTaskStackListener(
                 // Recompute the miniature from the new aspect ratio instead of just swapping it.
                 updateHangUpSize()
                 changeOrientation()
+                ensureFreeformInSafeArea()
                 // The host window just changed shape. Resize the virtual display to the same
                 // aspect ratio, otherwise the TextureView stretches the old frame into the new
                 // window (and the mini preview is distorted too).

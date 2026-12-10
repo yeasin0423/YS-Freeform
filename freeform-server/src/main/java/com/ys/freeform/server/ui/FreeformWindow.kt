@@ -26,6 +26,7 @@ import com.ys.freeform.IYSFreeformDisplayCallback
 import com.ys.freeform.server.util.Debug.dlog
 import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
+import com.ys.freeform.server.ActivityRelaunchGuard
 import com.ys.freeform.server.util.dpToPx
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
@@ -113,7 +114,7 @@ class FreeformWindow(
                         }.onFailure { Log.e(TAG, "rotation icon update failed", it) }
                     } else {
                         changeOrientation()
-                        makeSureFreeformInScreen()
+                        ensureFreeformInSafeArea()
                         updateScaleForHostSize()
                     }
                 }.onFailure { Log.e(TAG, "onRotationChanged handling failed", it) }
@@ -148,6 +149,9 @@ class FreeformWindow(
         // Total height of the floating control strips above and below the content (2 x 32dp in
         // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
         private const val CONTROL_STRIP_TOTAL_DP = 64
+        // Small breathing room between the whole floating window (including its control strips)
+        // and the screen edges. Mainly matters in landscape, where the window is height-bound.
+        private const val SAFE_AREA_MARGIN_DP = 4
     }
 
     init {
@@ -222,6 +226,11 @@ class FreeformWindow(
                 SystemServiceHolder.activityTaskManager.registerTaskStackListener(freeformTaskStackListener)
                 if (appConfig.taskId != -1) {
                     dlog(TAG, "moving taskId=${appConfig.taskId} to freeform display")
+                    // The freeform display reports no touchscreen (it has no physical input
+                    // device), so moving the task changes CONFIG_TOUCHSCREEN. Mark it handled on
+                    // the live activities first, otherwise apps that do not list `touchscreen`
+                    // in configChanges are recreated.
+                    ActivityRelaunchGuard.markTouchscreenHandled(appConfig.taskId)
                     freeformTaskStackListener!!.taskId = appConfig.taskId
                     runCatching {
                         // TODO: find a new way for this since getTaskDescription was removed in fwb commit a7cae90a991e
@@ -437,8 +446,9 @@ class FreeformWindow(
      */
     fun fitFreeformWindowToScreen() {
         val strips = controlStripHeight()
-        val maxWidth = defaultDisplayWidth
-        val maxHeight = (defaultDisplayHeight - strips).coerceAtLeast(1)
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
+        val maxWidth = (defaultDisplayWidth - 2 * margin).coerceAtLeast(1)
+        val maxHeight = (defaultDisplayHeight - strips - 2 * margin).coerceAtLeast(1)
         if (freeformConfig.width <= maxWidth && freeformConfig.height <= maxHeight) return
         val fit = min(
             maxWidth.toFloat() / freeformConfig.width,
@@ -447,6 +457,30 @@ class FreeformWindow(
         freeformConfig.width = (freeformConfig.width * fit).roundToInt()
         freeformConfig.height = (freeformConfig.height * fit).roundToInt()
         dlog(TAG, "fitFreeformWindowToScreen: ${freeformConfig.width}x${freeformConfig.height}")
+    }
+
+    /**
+     * Move the host window only as far as needed so the complete window, including the top and
+     * bottom control strips, stays on screen. The window is addressed by its center, so the
+     * comparison is done against the best-effort layout size rather than the window params.
+     */
+    fun ensureFreeformInSafeArea() {
+        if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
+        val layoutWidth = freeformConfig.width
+        val layoutHeight = freeformConfig.height + controlStripHeight()
+
+        val left = (defaultDisplayWidth - layoutWidth) / 2 + windowParams.x
+        val maxLeft = (defaultDisplayWidth - layoutWidth - margin).coerceAtLeast(margin)
+        windowParams.x += left.coerceIn(margin, maxLeft) - left
+
+        val top = (defaultDisplayHeight - layoutHeight) / 2 + windowParams.y
+        val maxTop = (defaultDisplayHeight - layoutHeight - margin).coerceAtLeast(margin)
+        windowParams.y += top.coerceIn(margin, maxTop) - top
+        dlog(TAG, "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})")
+        runCatching {
+            windowManager.updateViewLayout(freeformLayout, windowParams)
+        }.onFailure { Log.e(TAG, "ensureFreeformInSafeArea update failed", it) }
     }
 
     /**
