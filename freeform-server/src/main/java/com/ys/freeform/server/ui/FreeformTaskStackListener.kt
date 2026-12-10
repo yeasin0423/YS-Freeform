@@ -110,6 +110,9 @@ class FreeformTaskStackListener(
         val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
             taskId = info.taskId
+            // Also covers apps launched directly on the freeform display before the task was
+            // moved to the front, so maximizing later keeps the same activity instance.
+            ActivityRelaunchGuard.markTouchscreenHandled(taskId)
             dlog(TAG, "onTaskDescriptionChanged $info")
         }
     }
