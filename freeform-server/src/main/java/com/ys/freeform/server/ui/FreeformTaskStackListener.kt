@@ -81,8 +81,9 @@ class FreeformTaskStackListener(
     override fun onTaskRemoved(taskId: Int) {
         if (this.taskId == taskId) {
             dlog(TAG, "onTaskRemoved $taskId")
-            window.postOnHandler { 
-                destroy("onTaskRemoved", shouldRemoveTask = true)
+            // The display must outlive the task until this callback; the window then releases it.
+            window.postOnHandler {
+                this.onTaskRemoved(taskId)
             }
         }
     }

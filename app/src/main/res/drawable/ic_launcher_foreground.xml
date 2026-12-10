@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon foreground: the white freeform-window glyph, centered in the safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M41,22 L67,22 A10,10 0 0 1 77,32 L77,76 A10,10 0 0 1 67,86 L41,86 A10,10 0 0 1 31,76 L31,32 A10,10 0 0 1 41,22 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.5" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M60,29 L67,29 A5,5 0 0 1 72,34 L72,49 A5,5 0 0 1 67,54 L60,54 A5,5 0 0 1 55,49 L55,34 A5,5 0 0 1 60,29 Z" />
+</vector>

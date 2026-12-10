@@ -8,8 +8,8 @@
 
     <!--
         The app content. It is the only part that belongs to the virtual display, so the floating
-        controls live outside it: three window buttons above the top edge, the move handle and the
-        back button below the bottom edge.
+        controls live outside it: three window buttons above the top edge, the move handle, the
+        minimize-to-icon button, and the back button below the bottom edge.
     -->
     <FrameLayout
         android:id="@+id/freeformRoot"
@@ -19,7 +19,36 @@
         android:clipToOutline="true"
         android:tag="freeform_root"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/topControls" />
+        app:layout_constraintTop_toBottomOf="@+id/topControls">
+
+        <!-- Shown only while the window is minimized to its app icon. -->
+        <ImageView
+            android:id="@+id/iconView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/freeform_iconified"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:tag="iconView"
+            android:visibility="gone" />
+
+        <!-- Close affordance for the live miniature window. -->
+        <ImageView
+            android:id="@+id/minimizedCloseView"
+            android:layout_width="@dimen/window_control_target_size"
+            android:layout_height="@dimen/window_control_target_size"
+            android:layout_gravity="top|end"
+            android:layout_margin="@dimen/window_control_spacing"
+            android:background="@drawable/window_control_glass_bg"
+            android:clickable="true"
+            android:contentDescription="@string/freeform_close"
+            android:elevation="4dp"
+            android:focusable="true"
+            android:padding="@dimen/window_control_icon_padding"
+            android:src="@drawable/ic_ys_close"
+            android:tag="minimizedCloseView"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/topControls"
@@ -84,23 +113,51 @@
         app:layout_constraintTop_toBottomOf="@+id/freeformRoot">
 
         <!-- Full-strip touch target around the thin, gesture-bar style handle. -->
-        <FrameLayout
-            android:layout_width="@dimen/window_move_handle_width"
+        <LinearLayout
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:layout_gravity="center_horizontal"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:contentDescription="@string/freeform_move"
-            android:focusable="true"
-            android:tag="moveHandleView">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
+            <!-- Balances the iconify button so the move handle itself stays centered. -->
             <View
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/window_move_handle_height"
-                android:layout_gravity="center"
-                android:background="@drawable/window_move_handle_bg"
-                android:elevation="2dp" />
-        </FrameLayout>
+                android:layout_width="@dimen/window_control_target_size"
+                android:layout_height="1dp"
+                android:layout_marginEnd="@dimen/window_control_spacing" />
+
+            <FrameLayout
+                android:layout_width="@dimen/window_move_handle_width"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:contentDescription="@string/freeform_move"
+                android:focusable="true"
+                android:tag="moveHandleView">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/window_move_handle_height"
+                    android:layout_gravity="center"
+                    android:background="@drawable/window_move_handle_bg"
+                    android:elevation="2dp" />
+            </FrameLayout>
+
+            <ImageView
+                android:id="@+id/iconifyView"
+                android:layout_width="@dimen/window_control_target_size"
+                android:layout_height="@dimen/window_control_target_size"
+                android:layout_marginStart="@dimen/window_control_spacing"
+                android:background="@drawable/window_control_glass_bg"
+                android:clickable="true"
+                android:contentDescription="@string/freeform_iconify"
+                android:focusable="true"
+                android:padding="@dimen/window_control_icon_padding"
+                android:src="@drawable/ic_ys_iconify"
+                android:tag="iconifyView" />
+        </LinearLayout>
 
         <ImageView
             android:id="@+id/backView"

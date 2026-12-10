@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimize to icon: collapse the window down to a small app badge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,4 L12,14 M8,10 L12,14 L16,10"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,17 L17,17 A3,3 0 0 1 20,20 A3,3 0 0 1 17,23 L7,23 A3,3 0 0 1 4,20 A3,3 0 0 1 7,17 Z" />
+</vector>

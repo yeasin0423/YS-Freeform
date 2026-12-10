@@ -1,6 +1,7 @@
 package com.ys.sidebar.service
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -12,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
+import android.view.animation.DecelerateInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,6 +56,7 @@ class SidebarView(
     private var sidebarPositionY = 0
     private var isShowing = false
     private var isRemoved = false
+    private var slideAnimator: ValueAnimator? = null
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val layoutParams = LayoutParams()
     private val logger = Logger(TAG)
@@ -129,7 +132,9 @@ class SidebarView(
             flags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
             format = PixelFormat.RGBA_8888
-            windowAnimations = android.R.style.Animation_Dialog
+            // The panel slides in by moving its whole window. A system window animation would
+            // run at the same time and briefly show the panel at the wrong edge/position.
+            windowAnimations = 0
             layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
             SidebarOverlay.applySystemFlag(this)
         }
@@ -137,7 +142,7 @@ class SidebarView(
         updateSidebarPosition()
         isShowing = true
 
-        composeView.translationX = sidebarPositionX * 1.0f * 200
+        composeView.translationX = 0f
         composeView.setOnTouchListener { _, event ->
             logger.d("composeView: $event")
             if (event.action == MotionEvent.ACTION_UP) {
@@ -151,13 +156,42 @@ class SidebarView(
         handler.post {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) // this also emits ON_START
             runCatching {
+                val targetX = layoutParams.x
+                // Start the panel one panel-width beyond the docked edge, then slide the window
+                // itself into place. Translating the child view only clips it inside the
+                // already-positioned window, which made the right-side panel look like it came
+                // from the opposite edge for the first few frames.
+                layoutParams.x = targetX + sidebarPositionX * panelSlideDistance()
                 windowManager.addView(composeView, layoutParams)
-                composeView.animate().translationX(0f).setDuration(300).start()
+                slidePanelIn(targetX)
                 SidebarOverlay.notifySystemPrepared(context)
             }.onFailure {
                 logger.e("wm.addView failed, bail out", it)
                 removeView()
             }
+        }
+    }
+
+    private fun panelSlideDistance(): Int {
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        return maxOf(screenWidth / 3, 200)
+    }
+
+    private fun slidePanelIn(targetX: Int) {
+        slideAnimator?.cancel()
+        val startX = layoutParams.x
+        slideAnimator = ValueAnimator.ofInt(startX, targetX).apply {
+            duration = 300
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animator ->
+                layoutParams.x = animator.animatedValue as Int
+                runCatching {
+                    windowManager.updateViewLayout(composeView, layoutParams)
+                }.onFailure { error ->
+                    logger.e("failed to animate sidebar position: ${error.message}")
+                }
+            }
+            start()
         }
     }
 
@@ -167,6 +201,8 @@ class SidebarView(
         logger.d("removeView")
         isRemoved = true
         isShowing = false
+        slideAnimator?.cancel()
+        slideAnimator = null
         handler.post {
             runCatching {
                 windowManager.removeViewImmediate(composeView)

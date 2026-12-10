@@ -80,6 +80,15 @@ class MinimizeClickListener(private val window: FreeformWindow) : View.OnClickLi
     }
 }
 
+/**
+ * Shrinks the window down to a floating app icon.
+ */
+class IconifyClickListener(private val window: FreeformWindow) : View.OnClickListener {
+    override fun onClick(v: View) {
+        window.postOnHandler { handleIconify() }
+    }
+}
+
 class BackClickListener(private val window: FreeformWindow) : View.OnClickListener {
     override fun onClick(v: View) {
         YSFreeformServiceHolder.back(window.displayId)
@@ -120,6 +129,42 @@ class HangUpGestureListener(private val window: FreeformWindow) : GestureDetecto
         val x = (startX + e2.rawX - startRawX).roundToInt()
         val y = (startY + e2.rawY - startRawY).roundToInt()
         window.postOnHandler { moveHangUpTo(x, y) }
+        return true
+    }
+}
+
+/**
+ * Drives the floating app icon: tap restores the window, dragging moves the badge.
+ */
+class IconifiedGestureListener(private val window: FreeformWindow) : GestureDetector.SimpleOnGestureListener() {
+    private var startX = 0
+    private var startY = 0
+    private var startRawX = 0f
+    private var startRawY = 0f
+
+    override fun onDown(e: MotionEvent): Boolean {
+        startX = window.windowParams.x
+        startY = window.windowParams.y
+        startRawX = e.rawX
+        startRawY = e.rawY
+        return true
+    }
+
+    override fun onSingleTapUp(e: MotionEvent): Boolean {
+        window.postOnHandler { handleIconify() }
+        return true
+    }
+
+    override fun onScroll(
+        e1: MotionEvent?,
+        e2: MotionEvent,
+        distanceX: Float,
+        distanceY: Float
+    ): Boolean {
+        if (e1 == null) return true
+        val x = (startX + e2.rawX - startRawX).roundToInt()
+        val y = (startY + e2.rawY - startRawY).roundToInt()
+        window.postOnHandler { moveIconTo(x, y) }
         return true
     }
 }

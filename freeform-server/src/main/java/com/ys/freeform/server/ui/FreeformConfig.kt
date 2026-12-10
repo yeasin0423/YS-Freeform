@@ -24,6 +24,12 @@ data class FreeformConfig @JvmOverloads constructor(
     // 记录挂起后的位置，以便再次挂起时恢复
     var inHangUpX: Int = NO_HANG_UP_POSITION,
     var inHangUpY: Int = NO_HANG_UP_POSITION,
+    // 最小化到图标的状态与位置
+    var isIconified: Boolean = false,
+    var notInIconX: Int = 0,
+    var notInIconY: Int = 0,
+    var inIconX: Int = NO_HANG_UP_POSITION,
+    var inIconY: Int = NO_HANG_UP_POSITION,
     //小窗屏幕宽高，与view的比例
     var freeformWidth: Int = 1080,
     var freeformHeight: Int = 1920,

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Process
 import android.util.Log
@@ -17,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import com.android.server.LocalServices
 import com.android.server.ServiceThread
 import com.android.server.wm.WindowManagerInternal
@@ -40,6 +42,13 @@ class FreeformWindow(
     var freeformTaskStackListener: FreeformTaskStackListener? = null
     /** Task removal can be reported more than once; tear the window down only on the first one. */
     private val destroyed = AtomicBoolean(false)
+    private val viewRemoved = AtomicBoolean(false)
+    private val displayReleased = AtomicBoolean(false)
+    private val taskRemovalTimeout = Runnable {
+        // The task manager should notify us, but never leave the display (and an app that
+        // could be reparented to the main display) hanging around if it does not.
+        releaseDisplay("task removal timeout")
+    }
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     val windowManagerInt = LocalServices.getService(WindowManagerInternal::class.java)
     val windowParams = WindowManager.LayoutParams()
@@ -49,6 +58,9 @@ class FreeformWindow(
     lateinit var freeformView: TextureView
     private lateinit var topControlsView: View
     private lateinit var bottomControlsView: View
+    private lateinit var iconView: ImageView
+    private lateinit var minimizedCloseView: ImageView
+    private var contentBackground: Drawable? = null
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
@@ -87,12 +99,23 @@ class FreeformWindow(
                 runCatching {
                     defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                     defaultDisplayHeight = context.resources.displayMetrics.heightPixels
+                    // Device rotation must not rotate the freeform window. Keep its portrait
+                    // shape and shrink it just enough to fit the new screen. The virtual display
+                    // itself is left untouched so the app does not get a configuration change.
                     measureSize()
-                    changeOrientation()
-                    if (freeformConfig.isHangUp) toHangUp()
-                    else makeSureFreeformInScreen()
-                    measureScale()
-                    resizeFreeformDisplay()
+                    if (freeformConfig.isHangUp) {
+                        updateHangUpSize()
+                        toHangUp()
+                    } else if (freeformConfig.isIconified) {
+                        clampIconifiedPosition()
+                        runCatching {
+                            windowManager.updateViewLayout(freeformLayout, windowParams)
+                        }.onFailure { Log.e(TAG, "rotation icon update failed", it) }
+                    } else {
+                        changeOrientation()
+                        makeSureFreeformInScreen()
+                        updateScaleForHostSize()
+                    }
                 }.onFailure { Log.e(TAG, "onRotationChanged handling failed", it) }
             }
         }
@@ -105,6 +128,10 @@ class FreeformWindow(
         private const val WINDOW_DESTROY_WAIT_MS = 10000L
         // Long enough for the transition that moves the task off this display to finish.
         private const val DISPLAY_RELEASE_DELAY_MS = 500L
+        // Closing an app should finish its task while it is still on the virtual display.
+        // Wait for that removal before pulling the display down; otherwise the task is
+        // reparented to the main display for a frame and flashes fullscreen over the launcher.
+        private const val TASK_REMOVAL_TIMEOUT_MS = 1500L
         private const val SIDEBAR_PACKAGE = "com.ys.sidebar"
         private const val ALL_APP_ACTIVITY = "com.ys.sidebar.ui.all_app.AllAppActivity"
         // The minimized window is a live, scaled-down copy of the real window. Cap it at about a
@@ -112,6 +139,9 @@ class FreeformWindow(
         private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
         private const val MINIMIZED_EDGE_MARGIN_DP = 16
         private const val MINIMIZED_VERTICAL_MARGIN_DP = 8
+        // Minimize-to-icon keeps a single floating app badge instead of the live miniature.
+        private const val ICON_SIZE_DP = 56
+        private const val ICON_EDGE_MARGIN_DP = 16
         // The window keeps the screen's width and uses a slightly shorter height.
         private const val WINDOW_WIDTH_FRACTION = 0.6f
         private const val WINDOW_HEIGHT_FRACTION = 0.53f
@@ -357,12 +387,27 @@ class FreeformWindow(
     }
 
     fun measureSize() {
+        val shortSide = min(defaultDisplayWidth, defaultDisplayHeight)
+        val longSide = max(defaultDisplayWidth, defaultDisplayHeight)
         freeformConfig.apply {
-            width = (defaultDisplayWidth * WINDOW_WIDTH_FRACTION).roundToInt()
-            height = (defaultDisplayHeight * WINDOW_HEIGHT_FRACTION).roundToInt()
-            dlog(TAG, "measureSize: width=$width height=$height")
+            // Always use the portrait shape. Rotation of the device shrinks this window instead
+            // of reflowing the app into a landscape window.
+            width = (shortSide * WINDOW_WIDTH_FRACTION).roundToInt()
+            height = (longSide * WINDOW_HEIGHT_FRACTION).roundToInt()
         }
+        fitFreeformWindowToScreen()
+        dlog(TAG, "measureSize: width=${freeformConfig.width} height=${freeformConfig.height}")
         updateHangUpSize()
+    }
+
+    private fun controlStripHeight(): Int = if (::topControlsView.isInitialized &&
+        ::bottomControlsView.isInitialized) {
+        max(
+            topControlsView.height + bottomControlsView.height,
+            CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
+        )
+    } else {
+        CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
     }
 
     /**
@@ -391,10 +436,7 @@ class FreeformWindow(
      * [freeformConfig], so subtract them from the available height.
      */
     fun fitFreeformWindowToScreen() {
-        val strips = max(
-            topControlsView.height + bottomControlsView.height,
-            CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
-        )
+        val strips = controlStripHeight()
         val maxWidth = defaultDisplayWidth
         val maxHeight = (defaultDisplayHeight - strips).coerceAtLeast(1)
         if (freeformConfig.width <= maxWidth && freeformConfig.height <= maxHeight) return
@@ -436,6 +478,18 @@ class FreeformWindow(
     }
 
     /**
+     * Recompute only the touch mapping after the host window was shrunk for a device rotation.
+     * The virtual display keeps its existing size, so the app receives no configuration change.
+     */
+    fun updateScaleForHostSize() {
+        if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
+        val widthScale = freeformConfig.freeformWidth.toFloat() / freeformConfig.width
+        val heightScale = freeformConfig.freeformHeight.toFloat() / freeformConfig.height
+        freeformConfig.scale = (widthScale + heightScale) / 2f
+        dlog(TAG, "updateScaleForHostSize: scale=${freeformConfig.scale}")
+    }
+
+    /**
      * Called in system handler
      */
     @SuppressLint("WrongConstant")
@@ -450,17 +504,29 @@ class FreeformWindow(
         moveHandleView.setOnTouchListener(MoveTouchListener(this))
         val maximizeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "maximizeView") ?: return false
         val minimizeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "minimizeView") ?: return false
+        val iconifyView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "iconifyView") ?: return false
         val closeView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "closeView") ?: return false
         val backView = resourceHolder.getLayoutChildViewByTag<View>(freeformLayout, "backView") ?: return false
+        iconView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "iconView") ?: return false
+        minimizedCloseView = resourceHolder.getLayoutChildViewByTag(freeformLayout, "minimizedCloseView") ?: return false
+        contentBackground = freeformRootView.background
+        runCatching {
+            context.packageManager.getApplicationIcon(appConfig.packageName)
+        }.onSuccess { iconView.setImageDrawable(it) }
+            .onFailure { Log.w(TAG, "could not load app icon for ${appConfig.packageName}", it) }
+        iconView.setOnTouchListener(IconifiedGestureListener(this))
         closeView.setOnClickListener(CloseClickListener(this))
+        minimizedCloseView.setOnClickListener(CloseClickListener(this))
         if (appConfig.packageName == SIDEBAR_PACKAGE && appConfig.activityName == ALL_APP_ACTIVITY) {
             // The sidebar's all-apps window is the app drawer itself: only closing it makes sense.
             maximizeView.visibility = View.GONE
             minimizeView.visibility = View.GONE
+            iconifyView.visibility = View.GONE
             backView.visibility = View.GONE
         } else {
             maximizeView.setOnClickListener(MaximizeClickListener(this))
             minimizeView.setOnClickListener(MinimizeClickListener(this))
+            iconifyView.setOnClickListener(IconifyClickListener(this))
             backView.setOnClickListener(BackClickListener(this))
         }
 
@@ -472,7 +538,15 @@ class FreeformWindow(
             width = freeformConfig.width
             height = freeformConfig.height
         }
-        freeformRootView.addView(freeformView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) 
+        // The XML icon/close overlays must stay above the app texture.
+        freeformRootView.addView(
+            freeformView,
+            0,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
         windowParams.apply {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             width = WindowManager.LayoutParams.WRAP_CONTENT
@@ -523,6 +597,7 @@ class FreeformWindow(
             freeformRootView.requestLayout()
             topControlsView.visibility = View.VISIBLE
             bottomControlsView.visibility = View.VISIBLE
+            minimizedCloseView.visibility = View.GONE
             freeformConfig.isHangUp = false
             freeformView.setOnTouchListener(this)
             Log.i(TAG, "restore: ${freeformConfig.width}x${freeformConfig.height} at (${windowParams.x},${windowParams.y})")
@@ -586,6 +661,8 @@ class FreeformWindow(
             inHangUpX = windowParams.x
             inHangUpY = windowParams.y
         }
+        minimizedCloseView.visibility = View.VISIBLE
+        minimizedCloseView.bringToFront()
         Log.i(TAG, "minimize: ${hangUpWidth}x${hangUpHeight} at (${windowParams.x},${windowParams.y})")
         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
             .onFailure { Log.e(TAG, "minimize: updateViewLayout failed", it) }
@@ -624,10 +701,131 @@ class FreeformWindow(
             .onFailure { Log.e(TAG, "move minimized window failed", it) }
     }
 
+    private fun iconifiedSize(): Int =
+        max(1, ICON_SIZE_DP.dpToPx(context).roundToInt())
+
+    /**
+     * Minimize the whole window down to a single floating app icon. Unlike the live miniature,
+     * this leaves only a tappable badge on screen; tapping it restores the window.
+     * Called in system handler.
+     */
+    fun handleIconify() {
+        if (freeformConfig.isHangUp) return
+        if (freeformConfig.isIconified) {
+            restoreFromIcon()
+            return
+        }
+        freeformConfig.apply {
+            notInIconX = windowParams.x
+            notInIconY = windowParams.y
+            isIconified = true
+        }
+        topControlsView.visibility = View.GONE
+        bottomControlsView.visibility = View.GONE
+        minimizedCloseView.visibility = View.GONE
+        // Keep the TextureView attached and its surface alive: hiding it would release the
+        // SurfaceTexture that backs the virtual display, and restoring would show a black window.
+        freeformView.alpha = 0f
+        iconView.visibility = View.VISIBLE
+        // The icon must not sit on the dark rounded content frame.
+        freeformRootView.background = null
+        freeformRootView.clipToOutline = false
+        val size = iconifiedSize()
+        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+            width = size
+            height = size
+        }
+        freeformRootView.requestLayout()
+        val margin = ICON_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val defaultX = defaultDisplayWidth / 2 - size / 2 - margin
+        val defaultY = -(defaultDisplayHeight / 2 - size / 2) + statusBarHeight() + margin
+        windowParams.apply {
+            width = WindowManager.LayoutParams.WRAP_CONTENT
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            x = if (freeformConfig.inIconX != NO_HANG_UP_POSITION) freeformConfig.inIconX
+                else defaultX
+            y = if (freeformConfig.inIconY != NO_HANG_UP_POSITION) freeformConfig.inIconY
+                else defaultY
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        clampIconifiedPosition()
+        freeformConfig.apply {
+            inIconX = windowParams.x
+            inIconY = windowParams.y
+        }
+        Log.i(TAG, "iconify: ${size}x$size at (${windowParams.x},${windowParams.y})")
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "iconify update failed", it) }
+    }
+
+    /** Restore the full window from its floating app icon. Called in system handler. */
+    fun restoreFromIcon() {
+        freeformConfig.apply {
+            inIconX = windowParams.x
+            inIconY = windowParams.y
+            isIconified = false
+        }
+        iconView.visibility = View.GONE
+        freeformView.alpha = 1f
+        freeformRootView.background = contentBackground
+        freeformRootView.clipToOutline = true
+        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+            width = freeformConfig.width
+            height = freeformConfig.height
+        }
+        freeformRootView.requestLayout()
+        topControlsView.visibility = View.VISIBLE
+        bottomControlsView.visibility = View.VISIBLE
+        minimizedCloseView.visibility = View.GONE
+        windowParams.apply {
+            width = WindowManager.LayoutParams.WRAP_CONTENT
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            x = freeformConfig.notInIconX
+            y = freeformConfig.notInIconY
+            flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        }
+        freeformView.setOnTouchListener(this)
+        Log.i(TAG, "restore icon: ${freeformConfig.width}x${freeformConfig.height} " +
+                "at (${windowParams.x},${windowParams.y})")
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "restore from icon failed", it) }
+        makeSureFreeformInScreen()
+    }
+
+    /** Keep the floating app icon fully on screen after a drag or rotation. */
+    fun clampIconifiedPosition() {
+        val size = iconifiedSize()
+        val margin = ICON_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val maxX = max(0, defaultDisplayWidth / 2 - size / 2 - margin)
+        val minY = -(defaultDisplayHeight / 2 - size / 2) + statusBarHeight() + margin
+        val maxY = max(minY, defaultDisplayHeight / 2 - size / 2 - margin)
+        windowParams.x = windowParams.x.coerceIn(-maxX, maxX)
+        windowParams.y = windowParams.y.coerceIn(minY, maxY)
+    }
+
+    /** Drag the floating app icon. Called in system handler. */
+    fun moveIconTo(x: Int, y: Int) {
+        windowParams.x = x
+        windowParams.y = y
+        clampIconifiedPosition()
+        freeformConfig.apply {
+            inIconX = windowParams.x
+            inIconY = windowParams.y
+        }
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "move icon failed", it) }
+    }
+
     /**
      * Called in uiHandler
      */
     fun makeSureFreeformInScreen() {
+        if (freeformConfig.isIconified) {
+            clampIconifiedPosition()
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "clamp iconified window failed", it) }
+            return
+        }
         if (freeformConfig.isHangUp) {
             clampHangUpPosition()
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
@@ -676,6 +874,12 @@ class FreeformWindow(
      * Called in system handler
      */
     fun changeOrientation() {
+        if (freeformConfig.isIconified) {
+            clampIconifiedPosition()
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "changeOrientation: update icon failed", it) }
+            return
+        }
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
             width = if (freeformConfig.isHangUp) freeformConfig.hangUpWidth else freeformConfig.width
             height = if (freeformConfig.isHangUp) freeformConfig.hangUpHeight else freeformConfig.height
@@ -717,10 +921,9 @@ class FreeformWindow(
 
     fun close() {
         dlog(TAG, "close()")
-        // Remove the task and tear the window down together. Waiting for onTaskRemoved() kept the
-        // empty frame on screen for up to WINDOW_DESTROY_WAIT_MS after the app had already gone.
-        // The worker thread is required for removeTask(); releaseDisplayRunnable then drops the
-        // view on the window handler as soon as the task is gone.
+        // Remove the task and tear the window down together. The worker thread is required for
+        // removeTask(); the display is released only after the task is really gone, otherwise the
+        // dying task is reparented to the main display and flashes fullscreen for a frame.
         workerHandler.post {
             runCatching {
                 destroy("window.close()", shouldRemoveTask = true)
@@ -732,6 +935,7 @@ class FreeformWindow(
     }
 
     fun removeView(runDestroy: Boolean = true) {
+        if (!viewRemoved.compareAndSet(false, true)) return
         dlog(TAG, "removeView($runDestroy)")
         handler.removeCallbacks(destroyRunnable)
         handler.post {
@@ -747,6 +951,55 @@ class FreeformWindow(
             handler.postDelayed(destroyRunnable, WINDOW_DESTROY_WAIT_MS)
     }
 
+    /**
+     * Hide the floating frame without detaching it. The TextureView keeps consuming frames from
+     * the virtual display while the task is removed, so the app's close transition can finish
+     * normally and the display never has to be pulled out from under a live task.
+     */
+    private fun hideView() {
+        handler.post {
+            runCatching {
+                freeformLayout.alpha = 0f
+                windowParams.flags = windowParams.flags or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                windowManager.updateViewLayout(freeformLayout, windowParams)
+            }.onFailure { Log.e(TAG, "hideView failed", it) }
+        }
+    }
+
+    /** The task is already gone; drop the display and the overlay now. */
+    fun onTaskRemoved(removedTaskId: Int) {
+        val listenerTaskId = freeformTaskStackListener?.taskId ?: -1
+        if (removedTaskId != listenerTaskId) return
+        Log.i(TAG, "onTaskRemoved ${getFreeformId()} taskId=$removedTaskId")
+        if (destroyed.get()) {
+            releaseDisplay("onTaskRemoved")
+        } else {
+            destroy("onTaskRemoved", shouldRemoveTask = false)
+        }
+    }
+
+    /**
+     * Tear down the display only after the task has left it. Releasing a display that still owns
+     * a task makes the system reparent that task to the main display for a frame, which is the
+     * fullscreen flash seen when closing from the launcher or replacing the sidebar app drawer.
+     */
+    private fun releaseDisplay(callReason: String, delay: Boolean = false) {
+        if (!displayReleased.compareAndSet(false, true)) return
+        Log.i(TAG, "releaseDisplay ${getFreeformId()}, displayId=$displayId reason: $callReason")
+        handler.removeCallbacks(taskRemovalTimeout)
+        runCatching {
+            SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
+        }.onFailure { Log.e(TAG, "unregisterTaskStackListener failed", it) }
+        runCatching {
+            SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
+        }.onFailure { Log.e(TAG, "removeRotationWatcher failed", it) }
+        runCatching { unregisterSecureContentListener() }
+        workerHandler.removeCallbacks(releaseDisplayRunnable)
+        workerHandler.postDelayed(releaseDisplayRunnable,
+            if (delay) DISPLAY_RELEASE_DELAY_MS else 0)
+    }
+
     fun destroy(
         callReason: String,
         shouldRemoveTask: Boolean = false,
@@ -758,27 +1011,28 @@ class FreeformWindow(
         if (!destroyed.compareAndSet(false, true)) return
         Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
-        runCatching {
-            SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
-        }.onFailure { Log.e(TAG, "unregisterTaskStackListener failed", it) }
-        runCatching {
-            SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
-        }.onFailure { Log.e(TAG, "removeRotationWatcher failed", it) }
         runCatching { FreeformWindowManager.removeWindow(this) }
             .onFailure { Log.e(TAG, "removeWindow failed", it) }
-        runCatching { unregisterSecureContentListener() }
-        // A task moving to another display still hangs from this display's hierarchy until the
-        // transition finishes, so let that settle before pulling the display out from under it.
-        workerHandler.removeCallbacks(releaseDisplayRunnable)
-        workerHandler.postDelayed(releaseDisplayRunnable,
-            if (delayDisplayRelease) DISPLAY_RELEASE_DELAY_MS else 0)
-        val listener = freeformTaskStackListener
-        if (listener != null) {
-            val taskId = listener.taskId
-            if (taskId != -1 && shouldRemoveTask) {
-                Log.i(TAG, "destroy: remove taskId $taskId again")
-                runCatching { SystemServiceHolder.activityTaskManager.removeTask(taskId) }
+        val taskId = freeformTaskStackListener?.taskId ?: -1
+        if (shouldRemoveTask) {
+            // Hide our frame immediately so the closing app is never visible. The task itself
+            // stays on the virtual display until the task manager removes it.
+            hideView()
+            if (taskId != -1) {
+                Log.i(TAG, "destroy: remove taskId $taskId")
+                workerHandler.post {
+                    runCatching { SystemServiceHolder.activityTaskManager.removeTask(taskId) }
+                        .onFailure { error ->
+                            Log.e(TAG, "removeTask failed", error)
+                            releaseDisplay("removeTask failed")
+                        }
+                }
+                handler.postDelayed(taskRemovalTimeout, TASK_REMOVAL_TIMEOUT_MS)
+            } else {
+                releaseDisplay(callReason)
             }
+        } else {
+            releaseDisplay(callReason, delayDisplayRelease)
         }
     }
 }
