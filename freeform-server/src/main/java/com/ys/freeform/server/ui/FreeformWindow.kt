@@ -514,7 +514,12 @@ class FreeformWindow(
             context.packageManager.getApplicationIcon(appConfig.packageName)
         }.onSuccess { iconView.setImageDrawable(it) }
             .onFailure { Log.w(TAG, "could not load app icon for ${appConfig.packageName}", it) }
-        iconView.setOnTouchListener(IconifiedGestureListener(this))
+        val iconGestureDetector = GestureDetector(context, IconifiedGestureListener(this))
+        iconView.setOnTouchListener { _, event ->
+            runCatching { iconGestureDetector.onTouchEvent(event) }
+                .onFailure { Log.e(TAG, "icon gesture failed", it) }
+            true
+        }
         closeView.setOnClickListener(CloseClickListener(this))
         minimizedCloseView.setOnClickListener(CloseClickListener(this))
         if (appConfig.packageName == SIDEBAR_PACKAGE && appConfig.activityName == ALL_APP_ACTIVITY) {
