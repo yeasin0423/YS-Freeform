@@ -19,38 +19,45 @@ class StartFreeformReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "StartFreeformReceiver"
         private const val ACTION = "com.ys.freeform.START_FREEFORM"
+        private const val PREPARE_ACTION = "com.ys.freeform.PREPARE_SYSTEM_OVERLAY"
     }
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION) {
-            val senderUid = Binder.getCallingUid()
-            val senderPackages = context.packageManager.getPackagesForUid(senderUid)
-            if (senderPackages == null || senderPackages.none {
-                    it == "com.ys.freeform" || it == "com.ys.sidebar"
-                }) {
-                logger.e("Rejecting freeform request from untrusted uid=$senderUid")
-                return
-            }
-            if (Debug.isDebug) logger.d("onReceive ${intent.extras}")
-            val packageName = intent.getStringExtra("packageName")
-            val activityName = intent.getStringExtra("activityName")
-            val userId = intent.getIntExtra("userId", 0)
-            val taskId = intent.getIntExtra("taskId", -1)
+        if (intent.action != ACTION && intent.action != PREPARE_ACTION) return
 
-            if (packageName != null && activityName != null) {
-                val sp = context.getSharedPreferences(YSFreeform.CONFIG, Context.MODE_PRIVATE)
-                val screenWidth = context.resources.displayMetrics.widthPixels
-                val screenHeight = context.resources.displayMetrics.heightPixels
-                val screenDensityDpi = context.resources.displayMetrics.densityDpi
-                YSFreeformServiceManager.createWindow(
-                    packageName,
-                    activityName,
-                    userId,
-                    taskId,
-                    sp.getInt("freeform_width", (screenWidth * 0.7f).roundToInt()),
-                    sp.getInt("freeform_height", (screenHeight * 0.4f).roundToInt()),
-                    sp.getInt("freeform_dpi", screenDensityDpi),
-                )
-            }
+        val senderUid = Binder.getCallingUid()
+        val senderPackages = context.packageManager.getPackagesForUid(senderUid)
+        if (senderPackages == null || senderPackages.none {
+                it == "com.ys.freeform" || it == "com.ys.sidebar"
+            }) {
+            logger.e("Rejecting freeform request from untrusted uid=$senderUid")
+            return
+        }
+
+        if (intent.action == PREPARE_ACTION) {
+            YSFreeformServiceManager.prepareSystemOverlay()
+            return
+        }
+
+        if (Debug.isDebug) logger.d("onReceive ${intent.extras}")
+        val packageName = intent.getStringExtra("packageName")
+        val activityName = intent.getStringExtra("activityName")
+        val userId = intent.getIntExtra("userId", 0)
+        val taskId = intent.getIntExtra("taskId", -1)
+
+        if (packageName != null && activityName != null) {
+            val sp = context.getSharedPreferences(YSFreeform.CONFIG, Context.MODE_PRIVATE)
+            val screenWidth = context.resources.displayMetrics.widthPixels
+            val screenHeight = context.resources.displayMetrics.heightPixels
+            val screenDensityDpi = context.resources.displayMetrics.densityDpi
+            YSFreeformServiceManager.createWindow(
+                packageName,
+                activityName,
+                userId,
+                taskId,
+                sp.getInt("freeform_width", (screenWidth * 0.7f).roundToInt()),
+                sp.getInt("freeform_height", (screenHeight * 0.4f).roundToInt()),
+                sp.getInt("freeform_dpi", screenDensityDpi),
+            )
         }
     }
 }

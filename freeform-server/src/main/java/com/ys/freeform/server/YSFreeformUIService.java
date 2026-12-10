@@ -2,7 +2,9 @@ package com.ys.freeform.server;
 
 import static android.os.Process.SYSTEM_UID;
 
+import android.app.ActivityManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.Binder;
 import android.os.Handler;
@@ -10,9 +12,11 @@ import android.os.IBinder;
 import android.os.Process;
 import android.os.ServiceManager;
 import android.util.Log;
+import android.view.Display;
 import android.view.Surface;
 
 import java.util.Arrays;
+import java.util.List;
 
 import com.android.server.ServiceThread;
 import com.android.server.display.YSFreeformDisplayAdapter;
@@ -63,9 +67,15 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             String packageName, String activityName, int userId, int taskId,
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
         enforceFrontendCaller();
-        Log.d(TAG, "startAppInYSFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
         // The input/window services may not exist yet when the display service is first seen.
         SystemServiceHolder.init();
+        // The sidebar only knows the app, not its task. Reuse an existing task from the main
+        // display so moving into freeform is a task/display change instead of a fresh launch.
+        // A fresh launch is what dropped browser pages and chat context.
+        if (taskId == -1 && pendingIntent == null) {
+            taskId = findExistingTask(packageName, userId);
+        }
+        Log.d(TAG, "startAppInYSFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
         try {
             FreeformWindowManager.addWindow(
                     handler, systemContext,
@@ -74,6 +84,43 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         } catch (Throwable error) {
             // Binder entry points must not throw into system_server's binder threads.
             Log.e(TAG, "startAppInFreeform failed", error);
+        }
+    }
+
+    /**
+     * Finds the most recent task for {@code packageName} on the main display. The task id is a
+     * hidden field on some releases, so read the descriptor reflectively and fall back to the
+     * deprecated {@code id} field.
+     */
+    private static int findExistingTask(String packageName, int userId) {
+        try {
+            List<ActivityManager.RunningTaskInfo> tasks = SystemServiceHolder.activityTaskManager
+                    .getTasks(100, false, false, Display.DEFAULT_DISPLAY);
+            if (tasks == null) return -1;
+            for (ActivityManager.RunningTaskInfo task : tasks) {
+                if (task == null) continue;
+                Object taskUser = readField(task, "userId");
+                if (taskUser instanceof Integer && userId >= 0 && (Integer) taskUser != userId) continue;
+                ComponentName top = (ComponentName) readField(task, "topActivity");
+                if (top == null || !packageName.equals(top.getPackageName())) continue;
+                Object id = readField(task, "taskId");
+                if (!(id instanceof Integer)) id = readField(task, "id");
+                if (id instanceof Integer) {
+                    Log.i(TAG, "reusing task " + id + " for " + packageName);
+                    return (Integer) id;
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "could not look up an existing task for " + packageName, error);
+        }
+        return -1;
+    }
+
+    private static Object readField(Object target, String name) {
+        try {
+            return target.getClass().getField(name).get(target);
+        } catch (ReflectiveOperationException ignored) {
+            return null;
         }
     }
 
@@ -132,6 +179,25 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         enforceFrontendCaller();
         // need inputManager is not null
         return ysFreeformService.isRunning();
+    }
+
+    @Override
+    public void prepareSystemOverlay() {
+        enforceFrontendCaller();
+        // Acquiring the window manager's global lock must not run on the caller's main thread:
+        // the caller is the sidebar or the core app, and blocking its binder reply while
+        // system_server holds the lock can deadlock the system.
+        final Handler target = handler;
+        Runnable task = () -> {
+            try {
+                SystemOverlaySupport.allowSystemApplicationOverlay(systemContext);
+            } catch (Throwable error) {
+                Log.e(TAG, "prepareSystemOverlay failed", error);
+            }
+        };
+        if (target == null || !target.post(task)) {
+            task.run();
+        }
     }
 
     private void enforceFrontendCaller() {

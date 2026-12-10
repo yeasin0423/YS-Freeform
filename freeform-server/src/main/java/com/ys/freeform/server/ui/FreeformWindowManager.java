@@ -42,6 +42,17 @@ public class FreeformWindowManager {
             removedWindow.close();
     }
 
+    /**
+     * Removes {@code window} only if it is still the window registered for its id. A replacement
+     * window can already be installed under the same id while the old window is still tearing down.
+     */
+    public static synchronized void removeWindow(FreeformWindow window) {
+        String freeformId = window.getFreeformId();
+        if (freeformWindows.get(freeformId) == window) {
+            freeformWindows.remove(freeformId);
+        }
+    }
+
     public static synchronized void removeWindow(String freeformId) {
         removeWindow(freeformId, false /*close*/);
     }

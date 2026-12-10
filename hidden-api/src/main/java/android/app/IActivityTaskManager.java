@@ -9,6 +9,8 @@ public interface IActivityTaskManager extends IInterface {
     void unregisterTaskStackListener(ITaskStackListener listener);
     boolean removeTask(int taskId);
     void moveRootTaskToDisplay(int taskId, int displayId);
+    java.util.List<android.app.ActivityManager.RunningTaskInfo> getTasks(
+            int maxNum, boolean filterOnlyVisibleRecents, boolean keepIntentExtra, int displayId);
 
     abstract class Stub extends Binder implements IActivityTaskManager {
         public static IActivityTaskManager asInterface(IBinder binder) { throw new RuntimeException("Stub!"); }

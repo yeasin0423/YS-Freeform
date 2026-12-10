@@ -110,10 +110,11 @@ class FreeformWindow(
         // The minimized window is a live, scaled-down copy of the real window. Cap it at about a
         // third of the screen and inset it slightly from the edge it is docked to.
         private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
-        private const val MINIMIZED_EDGE_MARGIN_DP = 8
+        private const val MINIMIZED_EDGE_MARGIN_DP = 16
+        private const val MINIMIZED_VERTICAL_MARGIN_DP = 8
         // The window keeps the screen's width and uses a slightly shorter height.
         private const val WINDOW_WIDTH_FRACTION = 0.6f
-        private const val WINDOW_HEIGHT_FRACTION = 0.56f
+        private const val WINDOW_HEIGHT_FRACTION = 0.53f
         // Total height of the floating control strips above and below the content (2 x 32dp in
         // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
         private const val CONTROL_STRIP_TOTAL_DP = 64
@@ -560,10 +561,11 @@ class FreeformWindow(
         val hangUpWidth = freeformConfig.hangUpWidth
         val hangUpHeight = freeformConfig.hangUpHeight
         val margin = MINIMIZED_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val verticalMargin = MINIMIZED_VERTICAL_MARGIN_DP.dpToPx(context).roundToInt()
         // Window gravity is CENTER, so (0, 0) is the middle of the screen: a positive x moves
         // right and a negative y moves up.
         val defaultX = defaultDisplayWidth / 2 - hangUpWidth / 2 - margin
-        val defaultY = -(defaultDisplayHeight / 2 - hangUpHeight / 2) + statusBarHeight() + margin
+        val defaultY = -(defaultDisplayHeight / 2 - hangUpHeight / 2) + statusBarHeight() + verticalMargin
         windowParams.apply {
             width = WindowManager.LayoutParams.WRAP_CONTENT
             height = WindowManager.LayoutParams.WRAP_CONTENT
@@ -592,10 +594,11 @@ class FreeformWindow(
     /** Keep the miniature fully on screen (and below the status bar) after a drag or rotation. */
     fun clampHangUpPosition() {
         val margin = MINIMIZED_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val verticalMargin = MINIMIZED_VERTICAL_MARGIN_DP.dpToPx(context).roundToInt()
         val maxX = max(0, defaultDisplayWidth / 2 - freeformConfig.hangUpWidth / 2 - margin)
         val minY = -(defaultDisplayHeight / 2 - freeformConfig.hangUpHeight / 2) +
-                statusBarHeight() + margin
-        val maxY = max(minY, defaultDisplayHeight / 2 - freeformConfig.hangUpHeight / 2 - margin)
+                statusBarHeight() + verticalMargin
+        val maxY = max(minY, defaultDisplayHeight / 2 - freeformConfig.hangUpHeight / 2 - verticalMargin)
         windowParams.x = windowParams.x.coerceIn(-maxX, maxX)
         windowParams.y = windowParams.y.coerceIn(minY, maxY)
     }
@@ -714,13 +717,15 @@ class FreeformWindow(
 
     fun close() {
         dlog(TAG, "close()")
+        // Remove the task and tear the window down together. Waiting for onTaskRemoved() kept the
+        // empty frame on screen for up to WINDOW_DESTROY_WAIT_MS after the app had already gone.
+        // The worker thread is required for removeTask(); releaseDisplayRunnable then drops the
+        // view on the window handler as soon as the task is gone.
         workerHandler.post {
             runCatching {
-                SystemServiceHolder.activityTaskManager.removeTask(freeformTaskStackListener!!.taskId)
-                handler.removeCallbacks(destroyRunnable)
-                handler.postDelayed(destroyRunnable, WINDOW_DESTROY_WAIT_MS)
+                destroy("window.close()", shouldRemoveTask = true)
             }.onFailure { exception ->
-                Log.e(TAG, "removeTask failed: ", exception)
+                Log.e(TAG, "close failed", exception)
                 destroy("window.close() fallback")
             }
         }
@@ -759,7 +764,7 @@ class FreeformWindow(
         runCatching {
             SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
         }.onFailure { Log.e(TAG, "removeRotationWatcher failed", it) }
-        runCatching { FreeformWindowManager.removeWindow(getFreeformId()) }
+        runCatching { FreeformWindowManager.removeWindow(this) }
             .onFailure { Log.e(TAG, "removeWindow failed", it) }
         runCatching { unregisterSecureContentListener() }
         // A task moving to another display still hangs from this display's hierarchy until the

@@ -30,6 +30,7 @@ import com.ys.sidebar.app.SidebarApplication
 import com.ys.sidebar.bean.AppInfo
 import com.ys.sidebar.ui.theme.SidebarTheme
 import com.ys.sidebar.utils.Logger
+import com.ys.sidebar.utils.SidebarOverlay
 import kotlin.math.roundToInt
 
 /**
@@ -130,6 +131,7 @@ class SidebarView(
             format = PixelFormat.RGBA_8888
             windowAnimations = android.R.style.Animation_Dialog
             layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            SidebarOverlay.applySystemFlag(this)
         }
 
         updateSidebarPosition()
@@ -151,6 +153,7 @@ class SidebarView(
             runCatching {
                 windowManager.addView(composeView, layoutParams)
                 composeView.animate().translationX(0f).setDuration(300).start()
+                SidebarOverlay.notifySystemPrepared(context)
             }.onFailure {
                 logger.e("wm.addView failed, bail out", it)
                 removeView()

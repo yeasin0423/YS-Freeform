@@ -62,4 +62,12 @@ object YSFreeformServiceManager {
     fun removeFreeform(freeformId: String) {
         iYSFreeformService?.removeFreeform(freeformId)
     }
+
+    fun prepareSystemOverlay() {
+        if (iYSFreeformService == null) init()
+        // The bundled APKs always match the module, but a partly updated install must not crash
+        // the receiver when the service predates the method.
+        runCatching { iYSFreeformService?.prepareSystemOverlay() }
+            .onFailure { Log.w(TAG, "prepareSystemOverlay failed", it) }
+    }
 }

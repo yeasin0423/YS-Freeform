@@ -22,4 +22,6 @@ interface IYSFreeformUIService {
     void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) = 3;
     void releaseFreeform(IBinder appToken) = 4;
     boolean ping() = 5;
+    // Let the sidebar's overlay windows stay visible over Settings and other system screens.
+    void prepareSystemOverlay() = 6;
 }

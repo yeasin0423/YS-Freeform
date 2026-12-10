@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">YS-Freeform Sidebar</string>
+    <string name="app_name">YS-Freeform-Sidebar</string>
 
     <!--SettingsFragment-->
     <string name="enable_sideline">Use Sidebar</string>

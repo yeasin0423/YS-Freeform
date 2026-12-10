@@ -25,6 +25,7 @@ import com.android.internal.policy.SystemBarUtils
 import com.ys.sidebar.R
 import com.ys.sidebar.app.SidebarApplication
 import com.ys.sidebar.utils.Logger
+import com.ys.sidebar.utils.SidebarOverlay
 
 class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeListener,
     GestureListener.Callback {
@@ -77,10 +78,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     companion object {
         private const val TAG = "SidebarService"
-        private const val SIDELINE_WIDTH = 100
+        private const val SIDELINE_WIDTH = 120
         //侧边条移动时的宽度
         private const val SIDELINE_MOVE_WIDTH = 200
-        private const val SIDELINE_HEIGHT = 200
+        private const val SIDELINE_HEIGHT = 260
         //侧边条屏幕边缘偏移量
         private const val OFFSET_PORTRAIT = 20
         private const val OFFSET_LANDSCAPE = 0
@@ -267,6 +268,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
             format = PixelFormat.RGBA_8888
             windowAnimations = android.R.style.Animation_Dialog
+            SidebarOverlay.applySystemFlag(this)
         }
 
         sideLineView.setSystemGestureExclusionRects(
@@ -280,6 +282,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             runCatching {
                 windowManager.addView(sideLineView, layoutParams)
                 viewModel.registerCallbacks()
+                // Settings may already be in front; ask system_server to exempt the new session.
+                SidebarOverlay.notifySystemPrepared(this)
             }.onFailure { e ->
                 logger.e("failed to add sideline view: ", e)
                 isShowingSideline = false
