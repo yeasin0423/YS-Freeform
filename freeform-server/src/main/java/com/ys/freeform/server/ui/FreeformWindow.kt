@@ -111,8 +111,9 @@ class FreeformWindow(
         // third of the screen and inset it slightly from the edge it is docked to.
         private const val MINIMIZED_MAX_SCREEN_FRACTION = 0.32f
         private const val MINIMIZED_EDGE_MARGIN_DP = 8
-        // The window keeps the screen's aspect ratio and occupies the same fraction of both axes.
-        private const val WINDOW_SCREEN_FRACTION = 0.6f
+        // The window keeps the screen's width and uses a slightly shorter height.
+        private const val WINDOW_WIDTH_FRACTION = 0.6f
+        private const val WINDOW_HEIGHT_FRACTION = 0.56f
         // Total height of the floating control strips above and below the content (2 x 32dp in
         // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
         private const val CONTROL_STRIP_TOTAL_DP = 64
@@ -356,28 +357,29 @@ class FreeformWindow(
 
     fun measureSize() {
         freeformConfig.apply {
-            width = (defaultDisplayWidth * WINDOW_SCREEN_FRACTION).roundToInt()
-            height = (defaultDisplayHeight * WINDOW_SCREEN_FRACTION).roundToInt()
+            width = (defaultDisplayWidth * WINDOW_WIDTH_FRACTION).roundToInt()
+            height = (defaultDisplayHeight * WINDOW_HEIGHT_FRACTION).roundToInt()
             dlog(TAG, "measureSize: width=$width height=$height")
         }
         updateHangUpSize()
     }
 
     /**
-     * Size the window for the orientation the app requested. The window always keeps the screen's
-     * aspect ratio, so a portrait request uses the screen's short side for width and its long side
-     * for height, and a landscape request swaps them. Computing this from the screen (instead of
-     * swapping the current size) keeps repeated orientation changes from shrinking the window.
+     * Size the window for the orientation the app requested. A portrait request uses the screen's
+     * short side for width and its long side for height, and a landscape request uses the long
+     * side for width and the short side for height, so the window keeps the same shape in both
+     * orientations. Computing this from the screen (instead of swapping the current size) keeps
+     * repeated orientation changes from shrinking the window.
      */
     fun applyNaturalSize(portrait: Boolean) {
-        val short = (min(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_SCREEN_FRACTION).roundToInt()
-        val long = (max(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_SCREEN_FRACTION).roundToInt()
+        val shortSide = min(defaultDisplayWidth, defaultDisplayHeight)
+        val longSide = max(defaultDisplayWidth, defaultDisplayHeight)
         if (portrait) {
-            freeformConfig.width = short
-            freeformConfig.height = long
+            freeformConfig.width = (shortSide * WINDOW_WIDTH_FRACTION).roundToInt()
+            freeformConfig.height = (longSide * WINDOW_HEIGHT_FRACTION).roundToInt()
         } else {
-            freeformConfig.width = long
-            freeformConfig.height = short
+            freeformConfig.width = (longSide * WINDOW_WIDTH_FRACTION).roundToInt()
+            freeformConfig.height = (shortSide * WINDOW_HEIGHT_FRACTION).roundToInt()
         }
         dlog(TAG, "applyNaturalSize: portrait=$portrait ${freeformConfig.width}x${freeformConfig.height}")
     }

@@ -97,8 +97,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/window_move_handle_height"
-                android:layout_gravity="center_horizontal|top"
-                android:layout_marginTop="@dimen/window_move_handle_top_margin"
+                android:layout_gravity="center"
                 android:background="@drawable/window_move_handle_bg"
                 android:elevation="2dp" />
         </FrameLayout>
@@ -107,14 +106,13 @@
             android:id="@+id/backView"
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
-            android:layout_gravity="end|top"
+            android:layout_gravity="end|center_vertical"
             android:layout_marginEnd="@dimen/window_control_edge_inset"
+            android:background="@drawable/window_control_glass_bg"
             android:clickable="true"
             android:contentDescription="@string/freeform_back"
             android:focusable="true"
-            android:paddingStart="@dimen/window_control_icon_padding"
-            android:paddingEnd="@dimen/window_control_icon_padding"
-            android:paddingBottom="@dimen/window_back_icon_bottom_padding"
+            android:padding="@dimen/window_control_icon_padding"
             android:src="@drawable/ic_ys_back"
             android:tag="backView" />
     </FrameLayout>

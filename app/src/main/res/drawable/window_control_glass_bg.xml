@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark translucent glass circle behind a floating control glyph. -->
+<!-- Dark glass circle with a hairline rim behind a floating control glyph. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:inset="@dimen/window_control_circle_inset">
     <shape
         android:shape="oval">
-        <solid android:color="#66000000" />
+        <solid android:color="#52000000" />
         <stroke
-            android:width="0.5dp"
-            android:color="#24FFFFFF" />
+            android:width="0.25dp"
+            android:color="#33FFFFFF" />
     </shape>
 </inset>
