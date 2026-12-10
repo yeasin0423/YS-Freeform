@@ -129,7 +129,14 @@ class SidebarView(
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
+            // The panel only needs touch input. Taking window focus would make it the window that
+            // controls the status bar appearance (DisplayPolicy.updateSystemBarAttributes uses
+            // the focused window), so merely opening the sidebar changed the status bar icons and
+            // background. Keeping it non-focusable leaves the underlying app's status bar alone.
             flags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    LayoutParams.FLAG_NOT_FOCUSABLE or
+                    LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
             format = PixelFormat.RGBA_8888
             // The panel slides in by moving its whole window. A system window animation would
@@ -145,7 +152,7 @@ class SidebarView(
         composeView.translationX = 0f
         composeView.setOnTouchListener { _, event ->
             logger.d("composeView: $event")
-            if (event.action == MotionEvent.ACTION_UP) {
+            if (event.action == MotionEvent.ACTION_OUTSIDE || event.action == MotionEvent.ACTION_UP) {
                 removeView()
                 true
             } else {

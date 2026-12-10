@@ -16,6 +16,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -29,6 +30,7 @@ import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.ActivityRelaunchGuard
 import com.ys.freeform.server.util.dpToPx
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -62,6 +64,10 @@ class FreeformWindow(
     private lateinit var iconView: ImageView
     private lateinit var minimizedCloseView: ImageView
     private var contentBackground: Drawable? = null
+    /** Scale applied to the floating controls so the bar still fits a shrunken window. */
+    private var controlScale = 1f
+    private var controlsScaledOnce = false
+    private var safeAreaUpdatePending = false
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
@@ -114,7 +120,7 @@ class FreeformWindow(
                         }.onFailure { Log.e(TAG, "rotation icon update failed", it) }
                     } else {
                         changeOrientation()
-                        ensureFreeformInSafeArea()
+                        scheduleSafeAreaUpdate()
                         updateScaleForHostSize()
                     }
                 }.onFailure { Log.e(TAG, "onRotationChanged handling failed", it) }
@@ -146,12 +152,15 @@ class FreeformWindow(
         // The window keeps the screen's width and uses a slightly shorter height.
         private const val WINDOW_WIDTH_FRACTION = 0.6f
         private const val WINDOW_HEIGHT_FRACTION = 0.53f
-        // Total height of the floating control strips above and below the content (2 x 32dp in
-        // dimens.xml). Used as a fallback when the controls are hidden and have no measured height.
+        // Total height of the unscaled floating control strips above and below the content
+        // (2 x 32dp in dimens.xml). Fitting always reserves this full height, even when the
+        // controls are scaled down, so a landscape window has room for them.
         private const val CONTROL_STRIP_TOTAL_DP = 64
-        // Small breathing room between the whole floating window (including its control strips)
-        // and the screen edges. Mainly matters in landscape, where the window is height-bound.
-        private const val SAFE_AREA_MARGIN_DP = 4
+        // Breathing room between the whole floating window (including its control strips) and
+        // the usable screen edges. The system bar insets are reserved on top of this.
+        private const val SAFE_AREA_MARGIN_DP = 8
+        // The controls shrink with the window in landscape; keep them usable on touch screens.
+        private const val MIN_CONTROL_SCALE = 0.55f
     }
 
     init {
@@ -409,16 +418,6 @@ class FreeformWindow(
         updateHangUpSize()
     }
 
-    private fun controlStripHeight(): Int = if (::topControlsView.isInitialized &&
-        ::bottomControlsView.isInitialized) {
-        max(
-            topControlsView.height + bottomControlsView.height,
-            CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
-        )
-    } else {
-        CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
-    }
-
     /**
      * Size the window for the orientation the app requested. A portrait request uses the screen's
      * short side for width and its long side for height, and a landscape request uses the long
@@ -442,13 +441,18 @@ class FreeformWindow(
     /**
      * Keep the window reachable when an app requests the other orientation while the fixed-size
      * window would not fit on the current screen. The floating control strips are not part of
-     * [freeformConfig], so subtract them from the available height.
+     * [freeformConfig], so subtract their full unscaled height (they are scaled down at runtime,
+     * but reserving the full height keeps the landscape window comfortably small). The status and
+     * navigation bar insets are reserved too: the overlay may be laid out edge to edge, yet the
+     * bottom controls must not end up underneath the navigation bar.
      */
     fun fitFreeformWindowToScreen() {
-        val strips = controlStripHeight()
+        val strips = CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
         val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
+        val systemBars = statusBarHeight() + navigationBarHeight()
         val maxWidth = (defaultDisplayWidth - 2 * margin).coerceAtLeast(1)
-        val maxHeight = (defaultDisplayHeight - strips - 2 * margin).coerceAtLeast(1)
+        val maxHeight = (defaultDisplayHeight - strips - systemBars - 2 * margin)
+            .coerceAtLeast(1)
         if (freeformConfig.width <= maxWidth && freeformConfig.height <= maxHeight) return
         val fit = min(
             maxWidth.toFloat() / freeformConfig.width,
@@ -461,27 +465,159 @@ class FreeformWindow(
 
     /**
      * Move the host window only as far as needed so the complete window, including the top and
-     * bottom control strips, stays on screen. The window is addressed by its center, so the
-     * comparison is done against the best-effort layout size rather than the window params.
+     * bottom control strips, stays inside the usable screen area. The window is addressed by its
+     * center, so the comparison is done against the measured layout size rather than the window
+     * params.
      */
     fun ensureFreeformInSafeArea() {
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
+        if (!::freeformLayout.isInitialized) return
         val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
-        val layoutWidth = freeformConfig.width
-        val layoutHeight = freeformConfig.height + controlStripHeight()
+        val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
+        val layoutHeight = freeformLayout.height.takeIf { it > 0 }
+            ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
+        val topInset = statusBarHeight()
+        val bottomInset = navigationBarHeight()
 
         val left = (defaultDisplayWidth - layoutWidth) / 2 + windowParams.x
-        val maxLeft = (defaultDisplayWidth - layoutWidth - margin).coerceAtLeast(margin)
-        windowParams.x += left.coerceIn(margin, maxLeft) - left
+        val minLeft = margin
+        val maxLeft = max(minLeft, defaultDisplayWidth - layoutWidth - margin)
+        windowParams.x += left.coerceIn(minLeft, maxLeft) - left
 
         val top = (defaultDisplayHeight - layoutHeight) / 2 + windowParams.y
-        val maxTop = (defaultDisplayHeight - layoutHeight - margin).coerceAtLeast(margin)
-        windowParams.y += top.coerceIn(margin, maxTop) - top
-        dlog(TAG, "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})")
+        val minTop = topInset + margin
+        val maxTop = max(minTop, defaultDisplayHeight - bottomInset - layoutHeight - margin)
+        windowParams.y += top.coerceIn(minTop, maxTop) - top
+        dlog(
+            TAG,
+            "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
+                " layout=${layoutWidth}x$layoutHeight insets=$topInset/$bottomInset"
+        )
         runCatching {
             windowManager.updateViewLayout(freeformLayout, windowParams)
         }.onFailure { Log.e(TAG, "ensureFreeformInSafeArea update failed", it) }
     }
+
+    /**
+     * Runs [ensureFreeformInSafeArea] once the pending layout pass has measured the resized
+     * content and the scaled control strips. Calling it immediately after changing the window
+     * would still see the old measured height and could leave the bottom strip off screen.
+     */
+    fun scheduleSafeAreaUpdate() {
+        if (!::freeformLayout.isInitialized || safeAreaUpdatePending) return
+        safeAreaUpdatePending = true
+        val layout = freeformLayout
+        layout.viewTreeObserver.addOnGlobalLayoutListener(
+            object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    if (layout.viewTreeObserver.isAlive) {
+                        layout.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    }
+                    safeAreaUpdatePending = false
+                    ensureFreeformInSafeArea()
+                }
+            }
+        )
+    }
+
+    /**
+     * Scale the floating controls with the window. In landscape the content is height-bound and
+     * therefore quite narrow; keeping the portrait-sized buttons would make the bottom bar wider
+     * than the window, pushing the iconify and back buttons outside the visible surface.
+     */
+    private fun applyControlScale() {
+        if (!::freeformLayout.isInitialized ||
+            !::topControlsView.isInitialized ||
+            !::bottomControlsView.isInitialized
+        ) {
+            return
+        }
+        val naturalWidth = min(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_WIDTH_FRACTION
+        if (naturalWidth <= 0f) return
+        val scale = (freeformConfig.width / naturalWidth).coerceIn(MIN_CONTROL_SCALE, 1f)
+        if (controlsScaledOnce && abs(scale - controlScale) < 0.005f) return
+        controlScale = scale
+        controlsScaledOnce = true
+        dlog(TAG, "applyControlScale: $scale (window width=${freeformConfig.width})")
+
+        fun dimen(name: String, fallbackDp: Float): Int {
+            val value = resourceHolder.getDimension(name)
+            return if (value > 0) value else fallbackDp.dpToPx(context).roundToInt()
+        }
+
+        fun scaled(value: Int): Int = max(1, (value * scale).roundToInt())
+
+        val target = scaled(dimen("window_control_target_size", 30f))
+        val padding = scaled(dimen("window_control_icon_padding", 6.5f))
+        val spacing = scaled(dimen("window_control_spacing", 10f))
+        val edge = scaled(dimen("window_control_edge_inset", 8f))
+        val stripHeight = scaled(dimen("window_control_strip_height", 32f))
+        val handleWidth = scaled(dimen("window_move_handle_width", 72f))
+        val handleHeight = scaled(dimen("window_move_handle_height", 4f))
+
+        fun size(view: View?) {
+            view ?: return
+            view.layoutParams = view.layoutParams.apply {
+                width = target
+                height = target
+            }
+            if (view is ImageView) view.setPadding(padding, padding, padding, padding)
+        }
+
+        fun margins(view: View?, start: Int, end: Int) {
+            view ?: return
+            val params = view.layoutParams
+            if (params is ViewGroup.MarginLayoutParams) {
+                params.marginStart = start
+                params.marginEnd = end
+                view.layoutParams = params
+            }
+        }
+
+        size(freeformLayout.findViewWithTag<View>("maximizeView"))
+        size(freeformLayout.findViewWithTag<View>("minimizeView"))
+        size(freeformLayout.findViewWithTag<View>("closeView"))
+        size(freeformLayout.findViewWithTag<View>("iconifyView"))
+        size(freeformLayout.findViewWithTag<View>("backView"))
+        margins(freeformLayout.findViewWithTag<View>("minimizeView"), spacing, 0)
+        margins(freeformLayout.findViewWithTag<View>("closeView"), spacing, 0)
+        margins(freeformLayout.findViewWithTag<View>("iconifyView"), 0, spacing)
+        margins(freeformLayout.findViewWithTag<View>("backView"), 0, edge)
+        margins(freeformLayout.findViewWithTag<View>("iconifySpacerView"), spacing, 0)
+        margins(topControlsView, 0, edge)
+
+        freeformLayout.findViewWithTag<View>("iconifySpacerView")?.layoutParams?.let {
+            it.width = target
+            it.height = 1
+        }
+        val moveHandle = freeformLayout.findViewWithTag<ViewGroup>("moveHandleView")
+        moveHandle?.layoutParams?.let { it.width = handleWidth }
+        (moveHandle?.getChildAt(0))?.layoutParams?.let { it.height = handleHeight }
+
+        topControlsView.layoutParams = topControlsView.layoutParams.apply {
+            height = stripHeight
+        }
+        bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+            height = stripHeight
+        }
+        freeformLayout.requestLayout()
+    }
+
+    /** Height of the status bar, so the window is not tucked underneath it. */
+    @SuppressLint("DiscouragedApi")
+    private fun statusBarHeight(): Int = runCatching {
+        val resources = context.resources
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }.getOrDefault(0)
+
+    /** Height of the navigation bar, so the bottom controls stay tap-able. */
+    @SuppressLint("DiscouragedApi")
+    private fun navigationBarHeight(): Int = runCatching {
+        val resources = context.resources
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }.getOrDefault(0)
 
     /**
      * Size of the live miniature window. It keeps the freeform window's aspect ratio so the app
@@ -586,6 +722,9 @@ class FreeformWindow(
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        // Scale the controls for the current screen before the first layout. A window created in
+        // landscape is already narrow and needs the smaller variants.
+        applyControlScale()
         windowParams.apply {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             width = WindowManager.LayoutParams.WRAP_CONTENT
@@ -602,6 +741,7 @@ class FreeformWindow(
             windowManager.addView(freeformLayout, windowParams)
             SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
             registerSecureContentListener()
+            scheduleSafeAreaUpdate()
         }.onFailure {
             Log.e(TAG, "addView failed: $it")
             return false
@@ -638,6 +778,7 @@ class FreeformWindow(
             bottomControlsView.visibility = View.VISIBLE
             minimizedCloseView.visibility = View.GONE
             freeformConfig.isHangUp = false
+            applyControlScale()
             freeformView.setOnTouchListener(this)
             Log.i(TAG, "restore: ${freeformConfig.width}x${freeformConfig.height} at (${windowParams.x},${windowParams.y})")
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
@@ -645,6 +786,7 @@ class FreeformWindow(
             // A rotation may have happened while minimized, so make sure the restored window is
             // still reachable on the current screen.
             makeSureFreeformInScreen()
+            scheduleSafeAreaUpdate()
         } else {
             freeformConfig.apply {
                 notInHangUpX = windowParams.x
@@ -718,14 +860,6 @@ class FreeformWindow(
         windowParams.x = windowParams.x.coerceIn(-maxX, maxX)
         windowParams.y = windowParams.y.coerceIn(minY, maxY)
     }
-
-    /** Height of the status bar, so the miniature is not hidden under it. */
-    @SuppressLint("DiscouragedApi")
-    private fun statusBarHeight(): Int = runCatching {
-        val resources = context.resources
-        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        if (id > 0) resources.getDimensionPixelSize(id) else 0
-    }.getOrDefault(0)
 
     /** Move the miniature while it is being dragged. Called in system handler. */
     fun moveHangUpTo(x: Int, y: Int) {
@@ -826,9 +960,11 @@ class FreeformWindow(
         freeformView.setOnTouchListener(this)
         Log.i(TAG, "restore icon: ${freeformConfig.width}x${freeformConfig.height} " +
                 "at (${windowParams.x},${windowParams.y})")
+        applyControlScale()
         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
             .onFailure { Log.e(TAG, "restore from icon failed", it) }
         makeSureFreeformInScreen()
+        scheduleSafeAreaUpdate()
     }
 
     /** Keep the floating app icon fully on screen after a drag or rotation. */
@@ -919,6 +1055,9 @@ class FreeformWindow(
                 .onFailure { Log.e(TAG, "changeOrientation: update icon failed", it) }
             return
         }
+        // The host window changed size: shrink the floating controls to match before the pending
+        // layout is measured.
+        applyControlScale()
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
             width = if (freeformConfig.isHangUp) freeformConfig.hangUpWidth else freeformConfig.width
             height = if (freeformConfig.isHangUp) freeformConfig.hangUpHeight else freeformConfig.height

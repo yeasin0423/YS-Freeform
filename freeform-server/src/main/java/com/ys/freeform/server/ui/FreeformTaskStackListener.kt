@@ -193,7 +193,7 @@ class FreeformTaskStackListener(
                 // Recompute the miniature from the new aspect ratio instead of just swapping it.
                 updateHangUpSize()
                 changeOrientation()
-                ensureFreeformInSafeArea()
+                scheduleSafeAreaUpdate()
                 // The host window just changed shape. Resize the virtual display to the same
                 // aspect ratio, otherwise the TextureView stretches the old frame into the new
                 // window (and the mini preview is distorted too).

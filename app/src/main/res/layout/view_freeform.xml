@@ -156,7 +156,8 @@
             <View
                 android:layout_width="@dimen/window_control_target_size"
                 android:layout_height="1dp"
-                android:layout_marginStart="@dimen/window_control_spacing" />
+                android:layout_marginStart="@dimen/window_control_spacing"
+                android:tag="iconifySpacerView" />
         </LinearLayout>
 
         <ImageView

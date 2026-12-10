@@ -41,6 +41,20 @@ class RemoteResourceHolder(context: Context, private val resPkg: String) {
         }
     }
 
+    /**
+     * Resolves a dimension from the freeform app's resources. The system-server context that owns
+     * this window cannot see them, so they must be looked up in the remote package.
+     */
+    fun getDimension(name: String): Int {
+        return try {
+            val id = remoteContext.resources.getIdentifier(name, "dimen", resPkg)
+            if (id > 0) remoteContext.resources.getDimensionPixelSize(id) else 0
+        } catch (e: Exception) {
+            Log.e(TAG, "getDimension($name)", e)
+            0
+        }
+    }
+
     fun <T : View> getLayoutChildViewByTag(layout: ViewGroup, tagName: String): T? {
         return try {
             val r = layout.findViewWithTag<T>(tagName)

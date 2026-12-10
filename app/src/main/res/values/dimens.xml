@@ -7,7 +7,7 @@
     <dimen name="window_control_circle_inset">2dp</dimen>
     <dimen name="window_control_icon_padding">6.5dp</dimen>
     <dimen name="window_control_edge_inset">8dp</dimen>
-    <dimen name="window_control_spacing">5dp</dimen>
+    <dimen name="window_control_spacing">10dp</dimen>
     <dimen name="window_move_handle_width">72dp</dimen>
     <dimen name="window_move_handle_height">4dp</dimen>
 </resources>
