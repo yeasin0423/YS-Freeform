@@ -356,6 +356,20 @@ class FreeformWindow(
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         // This runs on a system_server handler. A forwarding failure must only be logged.
         runCatching {
+            // Map the touch from the laid-out TextureView into the virtual display. The view is
+            // the source of truth: after a device rotation the host window is smaller than the
+            // virtual display, and a cached scale can be stale, which made part of the window
+            // forward touches outside the app.
+            val scaleX = if (view.width > 0 && freeformConfig.freeformWidth > 0) {
+                freeformConfig.freeformWidth.toFloat() / view.width
+            } else {
+                freeformConfig.scale
+            }
+            val scaleY = if (view.height > 0 && freeformConfig.freeformHeight > 0) {
+                freeformConfig.freeformHeight.toFloat() / view.height
+            } else {
+                freeformConfig.scale
+            }
             val pointerCoords: Array<MotionEvent.PointerCoords?> = arrayOfNulls(event.pointerCount)
             val pointerProperties: Array<MotionEvent.PointerProperties?> = arrayOfNulls(event.pointerCount)
             for (i in 0 until event.pointerCount) {
@@ -365,8 +379,8 @@ class FreeformWindow(
                 event.getPointerProperties(i, pointerProperty)
                 pointerCoords[i] = oldCoords
                 pointerCoords[i]!!.apply {
-                    x = oldCoords.x * freeformConfig.scale
-                    y = oldCoords.y * freeformConfig.scale
+                    x = oldCoords.x * scaleX
+                    y = oldCoords.y * scaleY
                 }
                 pointerProperties[i] = pointerProperty
             }
