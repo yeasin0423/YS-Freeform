@@ -30,6 +30,7 @@ import com.ys.freeform.server.util.Debug.dlog
 import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.ActivityRelaunchGuard
+import com.ys.freeform.server.FreeformSettings
 import com.ys.freeform.server.util.dpToPx
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -155,9 +156,8 @@ class FreeformWindow(
         // Minimize-to-icon keeps a single floating app badge instead of the live miniature.
         private const val ICON_SIZE_DP = 56
         private const val ICON_EDGE_MARGIN_DP = 16
-        // The window keeps the screen's width and uses a slightly shorter height.
-        private const val WINDOW_WIDTH_FRACTION = 0.6f
-        private const val WINDOW_HEIGHT_FRACTION = 0.53f
+        // The freeform window keeps the screen's width by default and a slightly shorter height.
+        // Both percentages are user-tunable from the sidebar settings; see measureSize().
         // Total height of the floating control strips above and below the content at full scale
         // (2 x 32dp in dimens.xml). The strips shrink with the controls in landscape, so fitting
         // budgets them at the same scale as the content instead of always reserving 64dp.
@@ -429,13 +429,19 @@ class FreeformWindow(
         freeformConfig.apply {
             // Follow the current screen orientation so the freeform window rotates with the app.
             // The virtual display is resized to match, so the app reflows into the new shape.
-            width = (defaultDisplayWidth * WINDOW_WIDTH_FRACTION).roundToInt()
-            height = (defaultDisplayHeight * WINDOW_HEIGHT_FRACTION).roundToInt()
+            // Width and height percentages come from the sidebar settings so the window size is
+            // user-tunable; the defaults keep the approved 60% x 53% window.
+            width = (defaultDisplayWidth * configuredWindowWidthPercent() / 100f).roundToInt()
+            height = (defaultDisplayHeight * configuredWindowHeightPercent() / 100f).roundToInt()
         }
         fitFreeformWindowToScreen()
         dlog(TAG, "measureSize: width=${freeformConfig.width} height=${freeformConfig.height}")
         updateHangUpSize()
     }
+
+    private fun configuredWindowWidthPercent(): Int = FreeformSettings.windowWidthPercent(context)
+
+    private fun configuredWindowHeightPercent(): Int = FreeformSettings.windowHeightPercent(context)
 
     /**
      * Size the window for the orientation the app requested. A portrait request uses the screen's
@@ -447,12 +453,14 @@ class FreeformWindow(
     fun applyNaturalSize(portrait: Boolean) {
         val shortSide = min(defaultDisplayWidth, defaultDisplayHeight)
         val longSide = max(defaultDisplayWidth, defaultDisplayHeight)
+        val widthPercent = configuredWindowWidthPercent() / 100f
+        val heightPercent = configuredWindowHeightPercent() / 100f
         if (portrait) {
-            freeformConfig.width = (shortSide * WINDOW_WIDTH_FRACTION).roundToInt()
-            freeformConfig.height = (longSide * WINDOW_HEIGHT_FRACTION).roundToInt()
+            freeformConfig.width = (shortSide * widthPercent).roundToInt()
+            freeformConfig.height = (longSide * heightPercent).roundToInt()
         } else {
-            freeformConfig.width = (longSide * WINDOW_WIDTH_FRACTION).roundToInt()
-            freeformConfig.height = (shortSide * WINDOW_HEIGHT_FRACTION).roundToInt()
+            freeformConfig.width = (longSide * widthPercent).roundToInt()
+            freeformConfig.height = (shortSide * heightPercent).roundToInt()
         }
         dlog(TAG, "applyNaturalSize: portrait=$portrait ${freeformConfig.width}x${freeformConfig.height}")
     }
@@ -567,7 +575,8 @@ class FreeformWindow(
         ) {
             return
         }
-        val naturalWidth = min(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_WIDTH_FRACTION
+        val naturalWidth = min(defaultDisplayWidth, defaultDisplayHeight) *
+                configuredWindowWidthPercent() / 100f
         if (naturalWidth <= 0f) return
         val windowWidth = freeformConfig.width
         val scale = (windowWidth / naturalWidth).coerceIn(MIN_CONTROL_SCALE, 1f)
