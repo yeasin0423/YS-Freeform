@@ -112,67 +112,81 @@
         app:layout_constraintStart_toStartOf="@+id/freeformRoot"
         app:layout_constraintTop_toBottomOf="@+id/freeformRoot">
 
-        <!-- Full-strip touch target around the thin, gesture-bar style handle. -->
+        <!--
+            Three equal zones. The iconify button is centered in the left zone, the move handle
+            in the middle zone, and the back button in the right zone. Keeping the zones fixed
+            means the handle stays centered even when the side buttons are hidden (the sidebar
+            app drawer shows only the handle).
+        -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_gravity="center_horizontal"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:id="@+id/iconifyView"
-                android:layout_width="@dimen/window_control_target_size"
-                android:layout_height="@dimen/window_control_target_size"
-                android:layout_marginEnd="@dimen/window_control_spacing"
-                android:background="@drawable/window_control_glass_bg"
-                android:clickable="true"
-                android:contentDescription="@string/freeform_iconify"
-                android:focusable="true"
-                android:padding="@dimen/window_control_icon_padding"
-                android:src="@drawable/ic_ys_iconify"
-                android:tag="iconifyView" />
+            android:orientation="horizontal"
+            android:weightSum="3">
 
             <FrameLayout
-                android:layout_width="@dimen/window_move_handle_width"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:contentDescription="@string/freeform_move"
-                android:focusable="true"
-                android:tag="moveHandleView">
+                android:layout_weight="1">
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/window_move_handle_height"
+                <ImageView
+                    android:id="@+id/iconifyView"
+                    android:layout_width="@dimen/window_control_target_size"
+                    android:layout_height="@dimen/window_control_target_size"
                     android:layout_gravity="center"
-                    android:background="@drawable/window_move_handle_bg"
-                    android:elevation="2dp" />
+                    android:background="@drawable/window_control_glass_bg"
+                    android:clickable="true"
+                    android:contentDescription="@string/freeform_iconify"
+                    android:focusable="true"
+                    android:padding="@dimen/window_control_icon_padding"
+                    android:src="@drawable/ic_ys_iconify"
+                    android:tag="iconifyView" />
             </FrameLayout>
 
-            <!-- Balances the iconify button so the move handle itself stays centered. -->
-            <View
-                android:layout_width="@dimen/window_control_target_size"
-                android:layout_height="1dp"
-                android:layout_marginStart="@dimen/window_control_spacing"
-                android:tag="iconifySpacerView" />
-        </LinearLayout>
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
 
-        <ImageView
-            android:id="@+id/backView"
-            android:layout_width="@dimen/window_control_target_size"
-            android:layout_height="@dimen/window_control_target_size"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="@dimen/window_control_edge_inset"
-            android:background="@drawable/window_control_glass_bg"
-            android:clickable="true"
-            android:contentDescription="@string/freeform_back"
-            android:focusable="true"
-            android:padding="@dimen/window_control_icon_padding"
-            android:src="@drawable/ic_ys_back"
-            android:tag="backView" />
+                <!-- Full-strip touch target around the thin, gesture-bar style handle. -->
+                <FrameLayout
+                    android:layout_width="@dimen/window_move_handle_width"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:contentDescription="@string/freeform_move"
+                    android:focusable="true"
+                    android:tag="moveHandleView">
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/window_move_handle_height"
+                        android:layout_gravity="center"
+                        android:background="@drawable/window_move_handle_bg"
+                        android:elevation="2dp" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/backView"
+                    android:layout_width="@dimen/window_control_target_size"
+                    android:layout_height="@dimen/window_control_target_size"
+                    android:layout_gravity="center"
+                    android:background="@drawable/window_control_glass_bg"
+                    android:clickable="true"
+                    android:contentDescription="@string/freeform_back"
+                    android:focusable="true"
+                    android:padding="@dimen/window_control_icon_padding"
+                    android:src="@drawable/ic_ys_back"
+                    android:tag="backView" />
+            </FrameLayout>
+        </LinearLayout>
     </FrameLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

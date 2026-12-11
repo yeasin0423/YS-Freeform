@@ -581,15 +581,8 @@ class FreeformWindow(
         size(freeformLayout.findViewWithTag<View>("backView"))
         margins(freeformLayout.findViewWithTag<View>("minimizeView"), spacing, 0)
         margins(freeformLayout.findViewWithTag<View>("closeView"), spacing, 0)
-        margins(freeformLayout.findViewWithTag<View>("iconifyView"), 0, spacing)
-        margins(freeformLayout.findViewWithTag<View>("backView"), 0, edge)
-        margins(freeformLayout.findViewWithTag<View>("iconifySpacerView"), spacing, 0)
         margins(topControlsView, 0, edge)
 
-        freeformLayout.findViewWithTag<View>("iconifySpacerView")?.layoutParams?.let {
-            it.width = target
-            it.height = 1
-        }
         val moveHandle = freeformLayout.findViewWithTag<ViewGroup>("moveHandleView")
         moveHandle?.layoutParams?.let { it.width = handleWidth }
         (moveHandle?.getChildAt(0))?.layoutParams?.let { it.height = handleHeight }
