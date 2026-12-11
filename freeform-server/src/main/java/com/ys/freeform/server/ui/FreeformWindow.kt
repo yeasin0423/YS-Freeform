@@ -111,9 +111,9 @@ class FreeformWindow(
                 runCatching {
                     defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                     defaultDisplayHeight = context.resources.displayMetrics.heightPixels
-                    // Device rotation must not rotate the freeform window. Keep its portrait
-                    // shape and shrink it just enough to fit the new screen. The virtual display
-                    // itself is left untouched so the app does not get a configuration change.
+                    // The freeform window rotates with the device. Resize the virtual display to
+                    // the new shape so the app reflows into the new orientation instead of being
+                    // stretched across a frame with the wrong aspect ratio.
                     measureSize()
                     if (freeformConfig.isHangUp) {
                         updateHangUpSize()
@@ -126,8 +126,9 @@ class FreeformWindow(
                     } else {
                         changeOrientation()
                         scheduleSafeAreaUpdate()
-                        updateScaleForHostSize()
                     }
+                    measureScale()
+                    resizeFreeformDisplay()
                 }.onFailure { Log.e(TAG, "onRotationChanged handling failed", it) }
             }
         }
@@ -164,13 +165,9 @@ class FreeformWindow(
         // Breathing room between the whole floating window (including its control strips) and
         // the usable screen edges. The system bar insets are reserved on top of this.
         private const val SAFE_AREA_MARGIN_DP = 8
-        // The controls shrink with the window in landscape; keep them usable on touch screens.
+        // The controls shrink with the window when an app requests a shape that does not fit;
+        // keep them usable on touch screens.
         private const val MIN_CONTROL_SCALE = 0.55f
-        // In landscape the fixed portrait shape is height-bound, leaving a narrow window. Widen the
-        // host window a little so it uses more of the screen. The app viewport is not resized, so
-        // the content is stretched horizontally instead of reflowed (no configuration change and
-        // no activity relaunch); touch maps per axis from the live view size.
-        private const val LANDSCAPE_WIDTH_BOOST = 1.2f
     }
 
     init {
@@ -429,13 +426,11 @@ class FreeformWindow(
     }
 
     fun measureSize() {
-        val shortSide = min(defaultDisplayWidth, defaultDisplayHeight)
-        val longSide = max(defaultDisplayWidth, defaultDisplayHeight)
         freeformConfig.apply {
-            // Always use the portrait shape. Rotation of the device shrinks this window instead
-            // of reflowing the app into a landscape window.
-            width = (shortSide * WINDOW_WIDTH_FRACTION).roundToInt()
-            height = (longSide * WINDOW_HEIGHT_FRACTION).roundToInt()
+            // Follow the current screen orientation so the freeform window rotates with the app.
+            // The virtual display is resized to match, so the app reflows into the new shape.
+            width = (defaultDisplayWidth * WINDOW_WIDTH_FRACTION).roundToInt()
+            height = (defaultDisplayHeight * WINDOW_HEIGHT_FRACTION).roundToInt()
         }
         fitFreeformWindowToScreen()
         dlog(TAG, "measureSize: width=${freeformConfig.width} height=${freeformConfig.height}")
@@ -504,24 +499,6 @@ class FreeformWindow(
     }
 
     /**
-     * Width of the host content frame. In landscape the height-bound portrait shape leaves unused
-     * horizontal room, so the frame is widened while the virtual display keeps its portrait size.
-     * The app viewport is not resized, so the content stretches instead of reflowing, which keeps
-     * the app's portrait layout and avoids a size configuration change (and activity relaunch).
-     */
-    private fun hostContentWidth(): Int {
-        if (freeformConfig.width <= 0) return freeformConfig.width
-        if (defaultDisplayWidth <= defaultDisplayHeight) return freeformConfig.width
-        val insets = systemBarInsets()
-        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
-        val maxWidth = (defaultDisplayWidth - insets.left - insets.right - 2 * margin)
-            .coerceAtLeast(1)
-        return (freeformConfig.width * LANDSCAPE_WIDTH_BOOST)
-            .roundToInt()
-            .coerceAtMost(maxWidth)
-    }
-
-    /**
      * Move the host window only as far as needed so the complete window, including the top and
      * bottom control strips, stays inside the usable screen area. The window is addressed by its
      * center, so the comparison is done against the measured layout size rather than the window
@@ -531,7 +508,7 @@ class FreeformWindow(
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
         if (!::freeformLayout.isInitialized) return
         val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
-        val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: hostContentWidth()
+        val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
         val layoutHeight = freeformLayout.height.takeIf { it > 0 }
             ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
         val insets = systemBarInsets()
@@ -579,9 +556,9 @@ class FreeformWindow(
     }
 
     /**
-     * Scale the floating controls with the window. In landscape the content is height-bound and
-     * therefore quite narrow; keeping the portrait-sized buttons would make the bottom bar wider
-     * than the window, pushing the iconify and back buttons outside the visible surface.
+     * Scale the floating controls with the window when an app-requested shape had to be clamped
+     * to the current screen; keeping the full-sized buttons would make the bar wider than the
+     * window and push the side buttons outside the visible surface.
      */
     private fun applyControlScale() {
         if (!::freeformLayout.isInitialized ||
@@ -592,7 +569,7 @@ class FreeformWindow(
         }
         val naturalWidth = min(defaultDisplayWidth, defaultDisplayHeight) * WINDOW_WIDTH_FRACTION
         if (naturalWidth <= 0f) return
-        val windowWidth = hostContentWidth()
+        val windowWidth = freeformConfig.width
         val scale = (windowWidth / naturalWidth).coerceIn(MIN_CONTROL_SCALE, 1f)
         if (controlsScaledOnce && abs(scale - controlScale) < 0.005f) return
         controlScale = scale
@@ -695,12 +672,11 @@ class FreeformWindow(
         val maxWidth = (defaultDisplayWidth * MINIMIZED_MAX_SCREEN_FRACTION).roundToInt()
         val maxHeight = (defaultDisplayHeight * MINIMIZED_MAX_SCREEN_FRACTION).roundToInt()
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
-        val hostWidth = hostContentWidth()
         val ratio = min(
-            maxWidth / hostWidth.toFloat(),
+            maxWidth / freeformConfig.width.toFloat(),
             maxHeight / freeformConfig.height.toFloat()
         ).coerceAtMost(1f)
-        freeformConfig.hangUpWidth = max(1, (hostWidth * ratio).roundToInt())
+        freeformConfig.hangUpWidth = max(1, (freeformConfig.width * ratio).roundToInt())
         freeformConfig.hangUpHeight = max(1, (freeformConfig.height * ratio).roundToInt())
         dlog(TAG, "updateHangUpSize: ${freeformConfig.hangUpWidth}x${freeformConfig.hangUpHeight}")
     }
@@ -714,18 +690,6 @@ class FreeformWindow(
             freeformHeight = (height * scale).roundToInt()
             dlog(TAG, "measureScale: $scale freeformWidth=$freeformWidth freeformHeight=$freeformHeight")
         }
-    }
-
-    /**
-     * Recompute only the touch mapping after the host window was shrunk for a device rotation.
-     * The virtual display keeps its existing size, so the app receives no configuration change.
-     */
-    fun updateScaleForHostSize() {
-        if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
-        val widthScale = freeformConfig.freeformWidth.toFloat() / hostContentWidth()
-        val heightScale = freeformConfig.freeformHeight.toFloat() / freeformConfig.height
-        freeformConfig.scale = (widthScale + heightScale) / 2f
-        dlog(TAG, "updateScaleForHostSize: scale=${freeformConfig.scale}")
     }
 
     /**
@@ -779,7 +743,7 @@ class FreeformWindow(
             surfaceTextureListener = this@FreeformWindow
         }
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = hostContentWidth()
+            width = freeformConfig.width
             height = freeformConfig.height
         }
         // The XML icon/close overlays must stay above the app texture.
@@ -791,8 +755,8 @@ class FreeformWindow(
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        // Scale the controls for the current screen before the first layout. A window created in
-        // landscape is already narrow and needs the smaller variants.
+        // Scale the controls before the first layout in case the window had to be clamped to fit
+        // a smaller screen than the shape the app asked for.
         applyControlScale()
         windowParams.apply {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -861,7 +825,7 @@ class FreeformWindow(
                 flags = flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             }
             freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-                width = hostContentWidth()
+                width = freeformConfig.width
                 height = freeformConfig.height
             }
             freeformRootView.requestLayout()
@@ -1034,7 +998,7 @@ class FreeformWindow(
         freeformRootView.background = contentBackground
         freeformRootView.clipToOutline = true
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = hostContentWidth()
+            width = freeformConfig.width
             height = freeformConfig.height
         }
         freeformRootView.requestLayout()
@@ -1115,8 +1079,7 @@ class FreeformWindow(
                 width = min(layoutParams.width, maxWidth)
                 height = min(layoutParams.height, maxHeight)
             }
-            // Do not copy the frame width back into the config: in landscape it already includes
-            // the width boost, and storing it would apply the boost again on the next layout.
+            freeformConfig.width = freeformRootView.layoutParams.width
             freeformConfig.height = freeformRootView.layoutParams.height
             freeformRootView.requestLayout()
         }
@@ -1158,7 +1121,7 @@ class FreeformWindow(
         // layout is measured.
         applyControlScale()
         freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = if (freeformConfig.isHangUp) freeformConfig.hangUpWidth else hostContentWidth()
+            width = if (freeformConfig.isHangUp) freeformConfig.hangUpWidth else freeformConfig.width
             height = if (freeformConfig.isHangUp) freeformConfig.hangUpHeight else freeformConfig.height
         }
         freeformRootView.requestLayout()
