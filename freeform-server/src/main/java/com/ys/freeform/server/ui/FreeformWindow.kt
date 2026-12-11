@@ -1115,7 +1115,8 @@ class FreeformWindow(
                 width = min(layoutParams.width, maxWidth)
                 height = min(layoutParams.height, maxHeight)
             }
-            freeformConfig.width = freeformRootView.layoutParams.width
+            // Do not copy the frame width back into the config: in landscape it already includes
+            // the width boost, and storing it would apply the boost again on the next layout.
             freeformConfig.height = freeformRootView.layoutParams.height
             freeformRootView.requestLayout()
         }
