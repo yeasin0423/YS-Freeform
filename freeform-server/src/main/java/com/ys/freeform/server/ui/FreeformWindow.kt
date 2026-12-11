@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Process
 import android.util.Log
@@ -17,6 +18,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -34,6 +36,9 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/** Pixel insets of the default display's system bars for the current orientation. */
+private data class SystemBarInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 class FreeformWindow(
     private val handler: Handler,
@@ -152,9 +157,9 @@ class FreeformWindow(
         // The window keeps the screen's width and uses a slightly shorter height.
         private const val WINDOW_WIDTH_FRACTION = 0.6f
         private const val WINDOW_HEIGHT_FRACTION = 0.53f
-        // Total height of the unscaled floating control strips above and below the content
-        // (2 x 32dp in dimens.xml). Fitting always reserves this full height, even when the
-        // controls are scaled down, so a landscape window has room for them.
+        // Total height of the floating control strips above and below the content at full scale
+        // (2 x 32dp in dimens.xml). The strips shrink with the controls in landscape, so fitting
+        // budgets them at the same scale as the content instead of always reserving 64dp.
         private const val CONTROL_STRIP_TOTAL_DP = 64
         // Breathing room between the whole floating window (including its control strips) and
         // the usable screen edges. The system bar insets are reserved on top of this.
@@ -441,26 +446,42 @@ class FreeformWindow(
     /**
      * Keep the window reachable when an app requests the other orientation while the fixed-size
      * window would not fit on the current screen. The floating control strips are not part of
-     * [freeformConfig], so subtract their full unscaled height (they are scaled down at runtime,
-     * but reserving the full height keeps the landscape window comfortably small). The status and
-     * navigation bar insets are reserved too: the overlay may be laid out edge to edge, yet the
-     * bottom controls must not end up underneath the navigation bar.
+     * [freeformConfig], so they are budgeted at the same scale as the content (they shrink with
+     * the window). Only the real system bar insets of the current orientation are reserved;
+     * reserving the portrait navigation bar height in landscape made the window needlessly small.
      */
     fun fitFreeformWindowToScreen() {
-        val strips = CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt()
-        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
-        val systemBars = statusBarHeight() + navigationBarHeight()
-        val maxWidth = (defaultDisplayWidth - 2 * margin).coerceAtLeast(1)
-        val maxHeight = (defaultDisplayHeight - strips - systemBars - 2 * margin)
-            .coerceAtLeast(1)
-        if (freeformConfig.width <= maxWidth && freeformConfig.height <= maxHeight) return
-        val fit = min(
-            maxWidth.toFloat() / freeformConfig.width,
-            maxHeight.toFloat() / freeformConfig.height
+        if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).toFloat()
+        val insets = systemBarInsets()
+        val usableWidth = (defaultDisplayWidth - insets.left - insets.right).coerceAtLeast(1)
+        val usableHeight = (defaultDisplayHeight - insets.top - insets.bottom).coerceAtLeast(1)
+        val maxWidth = (usableWidth - 2 * margin).coerceAtLeast(1f)
+        val maxHeight = (usableHeight - 2 * margin).coerceAtLeast(1f)
+        val strips = CONTROL_STRIP_TOTAL_DP.dpToPx(context).toFloat()
+
+        // The strip height follows the control scale, so it shrinks with the content. Solve for
+        // the content scale that makes content + scaled strips fit; below the minimum control
+        // scale the strips stop shrinking, so reserve that floor instead.
+        val widthFit = maxWidth / freeformConfig.width
+        val heightFit = maxHeight / (freeformConfig.height + strips)
+        val fit = if (heightFit >= MIN_CONTROL_SCALE) {
+            minOf(1f, widthFit, heightFit)
+        } else {
+            minOf(
+                1f,
+                widthFit,
+                (maxHeight - strips * MIN_CONTROL_SCALE) / freeformConfig.height
+            )
+        }
+        if (fit >= 1f) return
+        freeformConfig.width = max(1, (freeformConfig.width * fit).roundToInt())
+        freeformConfig.height = max(1, (freeformConfig.height * fit).roundToInt())
+        dlog(
+            TAG,
+            "fitFreeformWindowToScreen: ${freeformConfig.width}x${freeformConfig.height}" +
+                " usable=${usableWidth}x$usableHeight fit=$fit"
         )
-        freeformConfig.width = (freeformConfig.width * fit).roundToInt()
-        freeformConfig.height = (freeformConfig.height * fit).roundToInt()
-        dlog(TAG, "fitFreeformWindowToScreen: ${freeformConfig.width}x${freeformConfig.height}")
     }
 
     /**
@@ -476,22 +497,22 @@ class FreeformWindow(
         val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
         val layoutHeight = freeformLayout.height.takeIf { it > 0 }
             ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
-        val topInset = statusBarHeight()
-        val bottomInset = navigationBarHeight()
+        val insets = systemBarInsets()
 
         val left = (defaultDisplayWidth - layoutWidth) / 2 + windowParams.x
-        val minLeft = margin
-        val maxLeft = max(minLeft, defaultDisplayWidth - layoutWidth - margin)
+        val minLeft = insets.left + margin
+        val maxLeft = max(minLeft, defaultDisplayWidth - insets.right - layoutWidth - margin)
         windowParams.x += left.coerceIn(minLeft, maxLeft) - left
 
         val top = (defaultDisplayHeight - layoutHeight) / 2 + windowParams.y
-        val minTop = topInset + margin
-        val maxTop = max(minTop, defaultDisplayHeight - bottomInset - layoutHeight - margin)
+        val minTop = insets.top + margin
+        val maxTop = max(minTop, defaultDisplayHeight - insets.bottom - layoutHeight - margin)
         windowParams.y += top.coerceIn(minTop, maxTop) - top
         dlog(
             TAG,
             "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
-                " layout=${layoutWidth}x$layoutHeight insets=$topInset/$bottomInset"
+                " layout=${layoutWidth}x$layoutHeight" +
+                " insets=${insets.left}/${insets.top}/${insets.right}/${insets.bottom}"
         )
         runCatching {
             windowManager.updateViewLayout(freeformLayout, windowParams)
@@ -594,6 +615,22 @@ class FreeformWindow(
             height = stripHeight
         }
         freeformLayout.requestLayout()
+    }
+
+    /**
+     * Insets of the system bars on the default display for the current orientation. The dimen
+     * resources only describe the portrait bars, so a landscape window was reserving the tall
+     * portrait navigation bar even though the bar is on the side (or not present).
+     */
+    private fun systemBarInsets(): SystemBarInsets {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val insets = windowManager.currentWindowMetrics.windowInsets
+                    .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+                return SystemBarInsets(insets.left, insets.top, insets.right, insets.bottom)
+            }.onFailure { Log.w(TAG, "currentWindowMetrics unavailable", it) }
+        }
+        return SystemBarInsets(0, statusBarHeight(), 0, navigationBarHeight())
     }
 
     /** Height of the status bar, so the window is not tucked underneath it. */
