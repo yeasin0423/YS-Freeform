@@ -74,6 +74,16 @@ class FreeformWindow(
     private var controlScale = 1f
     private var controlsScaledOnce = false
     private var safeAreaUpdatePending = false
+    /** Full-screen copy of the app that shrinks into this window after a task is moved here. */
+    private var entryOverlay: EntryAnimationOverlay? = null
+    /** True once the task move has been issued, so early surface frames do not start the morph. */
+    @Volatile
+    private var entryAnimationArmed = false
+    private val entryAnimationTimeout = Runnable {
+        entryOverlay?.cancel()
+        entryOverlay = null
+        if (::freeformLayout.isInitialized) freeformLayout.alpha = 1f
+    }
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
@@ -168,6 +178,9 @@ class FreeformWindow(
         // The controls shrink with the window when an app requests a shape that does not fit;
         // keep them usable on touch screens.
         private const val MIN_CONTROL_SCALE = 0.55f
+        // If the moved app never produces a frame (for example it is stuck), do not leave the
+        // fullscreen entry copy covering the screen forever.
+        private const val ENTRY_ANIMATION_TIMEOUT_MS = 900L
     }
 
     init {
@@ -230,7 +243,16 @@ class FreeformWindow(
     }
 
     override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
-        //NOT USED
+        // The first frame after a task move is the moment the floating window actually shows the
+        // app, so it is also when the fullscreen entry copy may shrink onto it.
+        if (!entryAnimationArmed) return
+        val overlay = entryOverlay ?: return
+        handler.post {
+            if (overlay.start()) {
+                handler.removeCallbacks(entryAnimationTimeout)
+                if (entryOverlay === overlay) entryOverlay = null
+            }
+        }
     }
 
     override fun onDisplayAdd(displayId: Int) {
@@ -242,6 +264,16 @@ class FreeformWindow(
                 SystemServiceHolder.activityTaskManager.registerTaskStackListener(freeformTaskStackListener)
                 if (appConfig.taskId != -1) {
                     dlog(TAG, "moving taskId=${appConfig.taskId} to freeform display")
+                    // Capture the app while it is still fullscreen and cover the display with that
+                    // copy before moving the task. Otherwise the app is gone for the duration of
+                    // the display transition and the empty frame flashes on screen.
+                    val snapshot = FreeformEntryAnimation.captureTaskSnapshot(appConfig.taskId)
+                    if (snapshot != null) {
+                        entryOverlay = FreeformEntryAnimation.showOverlay(this, snapshot)
+                        if (entryOverlay != null) {
+                            handler.postDelayed(entryAnimationTimeout, ENTRY_ANIMATION_TIMEOUT_MS)
+                        }
+                    }
                     // The freeform display reports no touchscreen (it has no physical input
                     // device), so moving the task changes CONFIG_TOUCHSCREEN. Mark it handled on
                     // the live activities first, otherwise apps that do not list `touchscreen`
@@ -255,10 +287,16 @@ class FreeformWindow(
                         // }
                         SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(appConfig.taskId, displayId)
                     }
+                    .onSuccess {
+                        entryAnimationArmed = true
+                    }
                     .onFailure { e ->
                         Log.e(TAG, "failed to move task ${appConfig.taskId}: $e, fallback to startApp")
+                        entryOverlay?.cancel()
+                        entryOverlay = null
                         startApp()
                     }
+                    if (entryOverlay == null) freeformLayout.alpha = 1f
                 } else if (appConfig.userId == -100) {
                     if (appConfig.pendingIntent == null) destroy("onDisplayAdd:userId=-100, but pendingIntent is null")
                     else {
@@ -779,6 +817,9 @@ class FreeformWindow(
             format = PixelFormat.RGBA_8888
             windowAnimations = android.R.style.Animation_Dialog
         }
+        // Hide the frame until the fullscreen entry copy is in place: a task move takes a moment
+        // and an empty rounded frame would otherwise flash before the app appears.
+        if (appConfig.taskId != -1) freeformLayout.alpha = 0f
         runCatching {
             windowManager.addView(freeformLayout, windowParams)
             SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
@@ -1187,8 +1228,11 @@ class FreeformWindow(
         if (!viewRemoved.compareAndSet(false, true)) return
         dlog(TAG, "removeView($runDestroy)")
         handler.removeCallbacks(destroyRunnable)
+        handler.removeCallbacks(entryAnimationTimeout)
         handler.post {
             runCatching {
+                entryOverlay?.cancel()
+                entryOverlay = null
                 windowManager.removeViewImmediate(freeformLayout)
                 dlog(TAG, "removeView success")
             }.onFailure { exception ->
@@ -1260,6 +1304,11 @@ class FreeformWindow(
         if (!destroyed.compareAndSet(false, true)) return
         Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
+        handler.removeCallbacks(entryAnimationTimeout)
+        handler.post {
+            entryOverlay?.cancel()
+            entryOverlay = null
+        }
         runCatching { FreeformWindowManager.removeWindow(this) }
             .onFailure { Log.e(TAG, "removeWindow failed", it) }
         val taskId = freeformTaskStackListener?.taskId ?: -1

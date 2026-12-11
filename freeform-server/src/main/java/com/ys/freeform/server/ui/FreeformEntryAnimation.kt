@@ -1,0 +1,177 @@
+package com.ys.freeform.server.ui
+
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.PixelFormat
+import android.hardware.HardwareBuffer
+import android.os.Build
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import com.ys.freeform.server.SystemServiceHolder
+import kotlin.math.min
+
+/** A hardware-backed copy of a task snapshot that must be released after it stops being drawn. */
+class EntrySnapshot(val bitmap: Bitmap, private val buffer: HardwareBuffer?) {
+    fun release() {
+        runCatching { buffer?.close() }
+    }
+}
+
+/**
+ * A full-screen copy of the app placed above the floating window. It shrinks onto the floating
+ * frame and fades out, so moving a task into freeform reads as the app itself shrinking instead
+ * of disappearing and reappearing in a smaller window.
+ */
+class EntryAnimationOverlay internal constructor(
+    private val window: FreeformWindow,
+    private val snapshot: EntrySnapshot,
+    private val overlay: FrameLayout,
+    private val image: ImageView,
+    private val screenWidth: Int,
+    private val screenHeight: Int,
+) {
+    private var started = false
+    private var released = false
+
+    /** Idempotent: call it on every rendered frame until the window has a size to animate to. */
+    fun start(): Boolean {
+        if (released) return false
+        if (started) return true
+        val root = window.freeformRootView
+        val frameWidth = root.width
+        val frameHeight = root.height
+        if (frameWidth <= 0 || frameHeight <= 0) return false
+        started = true
+
+        val location = IntArray(2)
+        root.getLocationOnScreen(location)
+        val frameCenterX = location[0] + frameWidth / 2f
+        val frameCenterY = location[1] + frameHeight / 2f
+        val scale = min(
+            frameWidth.toFloat() / screenWidth,
+            frameHeight.toFloat() / screenHeight
+        )
+
+        // The floating frame is hidden until the snapshot is ready to shrink onto it; at this
+        // point the snapshot still covers the whole screen, so revealing the frame is invisible.
+        window.freeformLayout.alpha = 1f
+        image.pivotX = frameCenterX
+        image.pivotY = frameCenterY
+        image.animate()
+            .scaleX(scale)
+            .scaleY(scale)
+            .translationX(scale * (frameCenterX - screenWidth / 2f))
+            .translationY(scale * (frameCenterY - screenHeight / 2f))
+            .alpha(0f)
+            .setDuration(DURATION_MS)
+            .setInterpolator(DecelerateInterpolator(1.6f))
+            .withEndAction { remove() }
+            .start()
+        return true
+    }
+
+    fun cancel() {
+        runCatching { image.animate().cancel() }
+        remove()
+    }
+
+    private fun remove() {
+        if (released) return
+        released = true
+        runCatching { window.windowManager.removeViewImmediate(overlay) }
+            .onFailure { Log.w(TAG, "could not remove the entry overlay", it) }
+        snapshot.release()
+    }
+
+    private companion object {
+        const val TAG = "YS-Freeform/EntryAnimation"
+        const val DURATION_MS = 320L
+    }
+}
+
+object FreeformEntryAnimation {
+    private const val TAG = "YS-Freeform/EntryAnimation"
+
+    /**
+     * Reads the app's fullscreen snapshot before its task is moved. A hardware bitmap is used so
+     * the full-screen copy costs no software copy; [EntrySnapshot.release] closes the buffer when
+     * the animation ends.
+     */
+    fun captureTaskSnapshot(taskId: Int): EntrySnapshot? {
+        if (taskId < 0) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching { captureApi29(taskId) }
+            .onFailure { Log.w(TAG, "could not capture the task snapshot", it) }
+            .getOrNull()
+    }
+
+    @android.annotation.SuppressLint("NewApi")
+    private fun captureApi29(taskId: Int): EntrySnapshot? {
+        val taskManager = SystemServiceHolder.activityTaskManager ?: return null
+        // Prefer a real, current snapshot over the cached one, which can be from the last time the
+        // app was backgrounded. Both methods are hidden framework calls, so tolerate either one
+        // being unavailable on an OEM build.
+        val snapshot = runCatching { taskManager.takeTaskSnapshot(taskId, false) }.getOrNull()
+            ?: runCatching { taskManager.getTaskSnapshot(taskId, false) }.getOrNull()
+            ?: return null
+        val buffer = snapshot.hardwareBuffer ?: return null
+        val bitmap = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB))
+        if (bitmap == null) {
+            runCatching { buffer.close() }
+            return null
+        }
+        return EntrySnapshot(bitmap, buffer)
+    }
+
+    /**
+     * Adds the full-screen snapshot window. Call this before the task is moved to the freeform
+     * display so the app is still covered while the transition runs.
+     */
+    fun showOverlay(window: FreeformWindow, snapshot: EntrySnapshot): EntryAnimationOverlay? {
+        val context = window.context
+        val screenWidth = window.defaultDisplayWidth
+        val screenHeight = window.defaultDisplayHeight
+        if (screenWidth <= 0 || screenHeight <= 0) {
+            snapshot.release()
+            return null
+        }
+        val overlay = FrameLayout(context)
+        val image = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(snapshot.bitmap)
+        }
+        overlay.addView(
+            image,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val params = WindowManager.LayoutParams().apply {
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            format = PixelFormat.RGBA_8888
+            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            gravity = Gravity.TOP or Gravity.LEFT
+            windowAnimations = 0
+            width = screenWidth
+            height = screenHeight
+            x = 0
+            y = 0
+        }
+        return runCatching {
+            window.windowManager.addView(overlay, params)
+            EntryAnimationOverlay(window, snapshot, overlay, image, screenWidth, screenHeight)
+        }.onFailure {
+            Log.w(TAG, "could not add the entry overlay", it)
+            snapshot.release()
+        }.getOrNull()
+    }
+}

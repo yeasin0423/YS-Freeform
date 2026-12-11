@@ -1,3 +1,7 @@
 package android.window;
 
-public class TaskSnapshot {}
+import android.hardware.HardwareBuffer;
+
+public class TaskSnapshot {
+    public HardwareBuffer getHardwareBuffer() { throw new RuntimeException("Stub!"); }
+}
