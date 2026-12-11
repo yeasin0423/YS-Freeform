@@ -38,7 +38,7 @@
             android:layout_width="@dimen/window_control_target_size"
             android:layout_height="@dimen/window_control_target_size"
             android:layout_gravity="top|end"
-            android:layout_margin="@dimen/window_control_spacing"
+            android:layout_margin="0dp"
             android:background="@drawable/window_control_glass_bg"
             android:clickable="true"
             android:contentDescription="@string/freeform_close"
