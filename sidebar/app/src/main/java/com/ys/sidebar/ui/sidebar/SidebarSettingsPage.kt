@@ -45,6 +45,10 @@ fun SidebarSettingsPage(
     val mainChecked = rememberSaveable { mutableStateOf(viewModel.getSidebarEnabled()) }
     val settings by viewModel.freeformSettings.collectAsState()
     val sidebarApps by viewModel.appListFlow.collectAsState()
+    // Read the states here rather than inside the LazyColumn builder: the builder is not a
+    // composition scope, so state read there would not trigger the list to update.
+    val sidebarEnabled = mainChecked.value
+    val canEdit = viewModel.isEnabled
 
     Scaffold(
         topBar = {
@@ -61,8 +65,8 @@ fun SidebarSettingsPage(
                 SidebarSettingSwitch(
                     title = stringResource(R.string.enable_sideline),
                     summary = null,
-                    isChecked = mainChecked.value,
-                    enabled = viewModel.isEnabled,
+                    isChecked = sidebarEnabled,
+                    enabled = canEdit,
                     onCheckedChange = {
                         mainChecked.value = it
                         viewModel.setSidebarEnabled(it)
@@ -82,7 +86,7 @@ fun SidebarSettingsPage(
                     value = settings.windowWidthPercent.toFloat(),
                     valueRange = FreeformSettings.WIDTH_RANGE.toFloatRange(5f),
                     steps = FreeformSettings.WIDTH_RANGE.stepCount(5f),
-                    enabled = viewModel.isEnabled,
+                    enabled = canEdit,
                     onValueChange = { width ->
                         viewModel.updateFreeformSettings {
                             it.copy(windowWidthPercent = width)
@@ -99,7 +103,7 @@ fun SidebarSettingsPage(
                     value = settings.windowHeightPercent.toFloat(),
                     valueRange = FreeformSettings.HEIGHT_RANGE.toFloatRange(5f),
                     steps = FreeformSettings.HEIGHT_RANGE.stepCount(5f),
-                    enabled = viewModel.isEnabled,
+                    enabled = canEdit,
                     onValueChange = { height ->
                         viewModel.updateFreeformSettings {
                             it.copy(windowHeightPercent = height)
@@ -116,7 +120,7 @@ fun SidebarSettingsPage(
                     title = stringResource(R.string.freeform_gesture_enabled),
                     summary = stringResource(R.string.freeform_gesture_enabled_summary),
                     isChecked = settings.gestureEnabled,
-                    enabled = viewModel.isEnabled,
+                    enabled = canEdit,
                     onCheckedChange = { enabled ->
                         viewModel.updateFreeformSettings {
                             it.copy(gestureEnabled = enabled)
@@ -127,7 +131,7 @@ fun SidebarSettingsPage(
             item {
                 PointerCountSetting(
                     pointers = settings.gesturePointers,
-                    enabled = viewModel.isEnabled && settings.gestureEnabled,
+                    enabled = canEdit && settings.gestureEnabled,
                     onSelect = { pointers ->
                         viewModel.updateFreeformSettings {
                             it.copy(gesturePointers = pointers)
@@ -144,7 +148,7 @@ fun SidebarSettingsPage(
                     value = settings.gestureDistanceDp.toFloat(),
                     valueRange = FreeformSettings.DISTANCE_RANGE.toFloatRange(20f),
                     steps = FreeformSettings.DISTANCE_RANGE.stepCount(20f),
-                    enabled = viewModel.isEnabled && settings.gestureEnabled,
+                    enabled = canEdit && settings.gestureEnabled,
                     onValueChange = { distance ->
                         viewModel.updateFreeformSettings {
                             it.copy(gestureDistanceDp = distance)
@@ -161,7 +165,7 @@ fun SidebarSettingsPage(
                     value = settings.gestureDurationMs.toFloat(),
                     valueRange = FreeformSettings.DURATION_RANGE.toFloatRange(100f),
                     steps = FreeformSettings.DURATION_RANGE.stepCount(100f),
-                    enabled = viewModel.isEnabled && settings.gestureEnabled,
+                    enabled = canEdit && settings.gestureEnabled,
                     onValueChange = { duration ->
                         viewModel.updateFreeformSettings {
                             it.copy(gestureDurationMs = duration)
@@ -172,14 +176,14 @@ fun SidebarSettingsPage(
             item {
                 TextButton(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    enabled = viewModel.isEnabled,
+                    enabled = canEdit,
                     onClick = { viewModel.resetFreeformSettings() }
                 ) {
                     Text(stringResource(R.string.freeform_settings_reset))
                 }
             }
 
-            if (mainChecked.value) {
+            if (sidebarEnabled) {
                 item {
                     SidebarSettingSwitch(
                         title = stringResource(R.string.sidebar_predicted_apps),
@@ -221,6 +225,7 @@ fun SettingsSectionHeader(title: String) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PointerCountSetting(
     pointers: Int,
@@ -261,6 +266,7 @@ fun PointerCountSetting(
  * A labeled slider that keeps its drag position locally and only writes the (snapped) value when
  * the user releases it, so dragging does not issue one Settings.Global write per pixel.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingSlider(
     title: String,
