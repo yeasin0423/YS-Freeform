@@ -827,8 +827,8 @@ class FreeformWindow(
         if (defaultDisplayWidth > defaultDisplayHeight) freeformConfig.landscapeWindowPosition
         else freeformConfig.portraitWindowPosition
 
-    /** Position memory for the floating app icon in the orientation currently on screen. */
-    private fun currentIconPosition(): SavedPosition =
+    /** Remembered full-window position to restore to when the floating app icon is tapped. */
+    private fun currentIconRestorePosition(): SavedPosition =
         if (defaultDisplayWidth > defaultDisplayHeight) freeformConfig.landscapeIconPosition
         else freeformConfig.portraitIconPosition
 
@@ -979,7 +979,7 @@ class FreeformWindow(
             restoreFromIcon()
             return
         }
-        currentIconPosition().apply {
+        currentIconRestorePosition().apply {
             x = windowParams.x
             y = windowParams.y
         }
@@ -1044,7 +1044,7 @@ class FreeformWindow(
         windowParams.apply {
             width = WindowManager.LayoutParams.WRAP_CONTENT
             height = WindowManager.LayoutParams.WRAP_CONTENT
-            val savedPosition = currentIconPosition()
+            val savedPosition = currentIconRestorePosition()
             if (savedPosition.isSet) {
                 x = savedPosition.x
                 y = savedPosition.y
