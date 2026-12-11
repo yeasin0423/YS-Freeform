@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.Light" />
+    <!-- Theme.Material3 paints its baseline primary color behind the status bar, which does not
+         match the dynamic color scheme used by Compose. The activity is edge-to-edge, so make
+         the bar transparent and let its own surface show through. -->
+    <style name="AppTheme" parent="Theme.Light">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>
