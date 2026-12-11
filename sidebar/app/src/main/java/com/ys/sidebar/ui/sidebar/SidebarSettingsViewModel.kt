@@ -133,6 +133,26 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
         appContext.unregisterReceiver(userProfileReceiver)
     }
 
+    private val _freeformSettings =
+        MutableStateFlow(FreeformSettings.read(appContext.contentResolver))
+    val freeformSettings: StateFlow<FreeformSettings> = _freeformSettings
+
+    /**
+     * Apply [transform] to the shared settings and persist the result. Every write goes through
+     * Settings.Global, so the running server picks the new value up on the next gesture/window.
+     */
+    fun updateFreeformSettings(transform: (FreeformSettings) -> FreeformSettings) {
+        if (!isEnabled) return
+        val current = _freeformSettings.value
+        val updated = transform(current)
+        if (updated == current) return
+        _freeformSettings.value = updated
+        FreeformSettings.write(appContext.contentResolver, updated)
+    }
+
+    fun resetFreeformSettings() =
+        updateFreeformSettings { FreeformSettings() }
+
     fun getSidebarEnabled(): Boolean =
         isEnabled && sp.getBoolean(SidebarService.SIDELINE, false)
 

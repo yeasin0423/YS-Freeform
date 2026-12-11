@@ -10,4 +10,20 @@
     <string name="sidebar_predicted_apps">Show app suggestions</string>
     <string name="sidebar_predicted_apps_summary">Show upto 6 suggested apps below pinned apps</string>
     <string name="sidebar_app_suggested_summary">Currently shown as a suggested app. Turn on to pin it at the top.</string>
+
+    <!--Floating window and gesture settings-->
+    <string name="freeform_window_size">Floating window size</string>
+    <string name="freeform_window_width">Width</string>
+    <string name="freeform_window_height">Height</string>
+    <string name="freeform_percent_value">%1$d%%</string>
+    <string name="freeform_gesture">Three-finger swipe up</string>
+    <string name="freeform_gesture_enabled">Move apps into freeform</string>
+    <string name="freeform_gesture_enabled_summary">Swipe up with three fingers while using an app to open it in a floating window</string>
+    <string name="freeform_gesture_pointers">Fingers</string>
+    <string name="freeform_gesture_pointers_summary">Number of fingers that must swipe up together</string>
+    <string name="freeform_gesture_distance">Minimum swipe distance</string>
+    <string name="freeform_gesture_duration">Maximum swipe time</string>
+    <string name="freeform_dp_value">%1$d dp</string>
+    <string name="freeform_ms_value">%1$d ms</string>
+    <string name="freeform_settings_reset">Reset to defaults</string>
 </resources>
