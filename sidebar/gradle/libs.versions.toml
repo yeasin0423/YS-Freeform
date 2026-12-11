@@ -13,7 +13,13 @@ activity-compose = "1.7.0-beta01"
 ui = "1.6.0-alpha02"
 material3 = "1.2.0-alpha04"
 ui-graphics = "1.6.0-alpha02"
-accompanist-drawablepainter = "0.35.1-alpha"
+# Accompanist 0.34+ requires Compose UI 1.6.0 stable or newer, whose runtime
+# moved the primitive state functions from SnapshotFloatStateKt to
+# PrimitiveSnapshotStateKt. Material3 1.2.0-alpha04 was compiled against
+# 1.6.0-alpha02 (SnapshotFloatStateKt), so anything that upgrades the runtime
+# makes every Slider and Switch crash with NoClassDefFoundError. 0.32.0 is the
+# last release that leaves the Compose version selected by this catalog alone.
+accompanist-drawablepainter = "0.32.0"
 
 [libraries]
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
