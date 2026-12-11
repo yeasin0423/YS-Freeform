@@ -59,13 +59,18 @@ class EntryAnimationOverlay internal constructor(
         // The floating frame is hidden until the snapshot is ready to shrink onto it; at this
         // point the snapshot still covers the whole screen, so revealing the frame is invisible.
         window.freeformLayout.alpha = 1f
-        image.pivotX = frameCenterX
-        image.pivotY = frameCenterY
+        // Scale about the screen center, then move that (now smaller) center onto the app area.
+        // Scaling about the frame center instead would keep the wrong part of the snapshot
+        // fixed and drift the copy away from the window.
+        val screenCenterX = screenWidth / 2f
+        val screenCenterY = screenHeight / 2f
+        image.pivotX = screenCenterX
+        image.pivotY = screenCenterY
         image.animate()
             .scaleX(scale)
             .scaleY(scale)
-            .translationX(scale * (frameCenterX - screenWidth / 2f))
-            .translationY(scale * (frameCenterY - screenHeight / 2f))
+            .translationX(frameCenterX - screenCenterX)
+            .translationY(frameCenterY - screenCenterY)
             .alpha(0f)
             .setDuration(DURATION_MS)
             .setInterpolator(DecelerateInterpolator(1.6f))

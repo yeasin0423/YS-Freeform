@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.GestureDetector
@@ -79,6 +80,8 @@ class FreeformWindow(
     /** True once the task move has been issued, so early surface frames do not start the morph. */
     @Volatile
     private var entryAnimationArmed = false
+    private var entryAnimationArmedAt = 0L
+    private var entryAnimationScheduled = false
     private val entryAnimationTimeout = Runnable {
         entryOverlay?.cancel()
         entryOverlay = null
@@ -181,6 +184,9 @@ class FreeformWindow(
         // If the moved app never produces a frame (for example it is stuck), do not leave the
         // fullscreen entry copy covering the screen forever.
         private const val ENTRY_ANIMATION_TIMEOUT_MS = 900L
+        // Minimum time between issuing the task move and shrinking the entry copy, so the first
+        // (often empty) frame of the reflowed app is not what the animation shows.
+        private const val ENTRY_MIN_FRAME_DELAY_MS = 90L
     }
 
     init {
@@ -247,12 +253,23 @@ class FreeformWindow(
         // app, so it is also when the fullscreen entry copy may shrink onto it.
         if (!entryAnimationArmed) return
         val overlay = entryOverlay ?: return
-        handler.post {
-            if (overlay.start()) {
-                handler.removeCallbacks(entryAnimationTimeout)
-                if (entryOverlay === overlay) entryOverlay = null
+        if (entryAnimationScheduled) return
+        entryAnimationScheduled = true
+        // The very first buffer can still be an empty frame while the moved task is being laid
+        // out. Hold the fullscreen copy a moment longer so the morph starts from real content.
+        val elapsed = SystemClock.uptimeMillis() - entryAnimationArmedAt
+        val delay = (ENTRY_MIN_FRAME_DELAY_MS - elapsed).coerceAtLeast(0L)
+        handler.postDelayed({
+            if (entryOverlay === overlay) {
+                if (overlay.start()) {
+                    handler.removeCallbacks(entryAnimationTimeout)
+                    entryOverlay = null
+                } else {
+                    // The window has not been laid out yet; try again on the next frame.
+                    entryAnimationScheduled = false
+                }
             }
-        }
+        }, delay)
     }
 
     override fun onDisplayAdd(displayId: Int) {
@@ -288,6 +305,7 @@ class FreeformWindow(
                         SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(appConfig.taskId, displayId)
                     }
                     .onSuccess {
+                        entryAnimationArmedAt = SystemClock.uptimeMillis()
                         entryAnimationArmed = true
                     }
                     .onFailure { e ->
