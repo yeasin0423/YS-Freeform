@@ -513,7 +513,7 @@ class FreeformWindow(
         if (freeformConfig.width <= 0) return freeformConfig.width
         if (defaultDisplayWidth <= defaultDisplayHeight) return freeformConfig.width
         val insets = systemBarInsets()
-        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context)
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
         val maxWidth = (defaultDisplayWidth - insets.left - insets.right - 2 * margin)
             .coerceAtLeast(1)
         return (freeformConfig.width * LANDSCAPE_WIDTH_BOOST)
