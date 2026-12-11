@@ -34,6 +34,14 @@ public class FreeformWindowManager {
     }
 
     /**
+     * Whether a freeform window (or a window that is being torn down) is currently registered.
+     * The three-finger gesture uses this to avoid floating the overlay's own launcher task.
+     */
+    public static synchronized boolean hasWindow() {
+        return !freeformWindows.isEmpty();
+    }
+
+    /**
      * @param freeformId packageName,activityName,userId
      */
     public static synchronized void removeWindow(String freeformId, Boolean close) {

@@ -6,11 +6,15 @@ import android.app.ActivityManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Process;
 import android.os.ServiceManager;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 import android.view.Surface;
@@ -35,6 +39,8 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
     private Context systemContext = null;
     private YSFreeformDisplayAdapter displayManager = null;
     private YSFreeformService ysFreeformService = null;
+    /** Resolved once; the three-finger gesture must not treat the launcher as an app to float. */
+    private String homePackage = null;
     // private Handler uiHandler = null;
     // Freeform windows live inside system_server, so hosting them on the main looper means
     // every slow bit of freeform work (layout inflation, icon loading, input injection) freezes
@@ -60,6 +66,28 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         } catch (Exception e) {
             Log.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);
         }
+        startGestureMonitor(0);
+    }
+
+    /**
+     * The input service is published later than the display service, so retry until its binder is
+     * available. This only exists to avoid a startup ordering dependency, not because monitoring
+     * is expected to fail on a healthy boot.
+     */
+    private void startGestureMonitor(int attempt) {
+        if (FreeformGestureMonitor.isRunning()) return;
+        SystemServiceHolder.init();
+        if (SystemServiceHolder.inputManagerService != null) {
+            if (FreeformGestureMonitor.start(systemContext, handler, this)) {
+                Log.i(TAG, "three-finger gesture monitor started");
+                return;
+            }
+        }
+        if (attempt >= 30) {
+            Log.w(TAG, "three-finger gesture monitor could not start");
+            return;
+        }
+        handler.postDelayed(() -> startGestureMonitor(attempt + 1), 1000);
     }
 
     @Override
@@ -85,6 +113,85 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             // Binder entry points must not throw into system_server's binder threads.
             Log.e(TAG, "startAppInFreeform failed", error);
         }
+    }
+
+    /**
+     * Moves the top app on the default display into a freeform window. Called on the UI handler by
+     * the three-finger gesture monitor, so the caller is system_server itself and there is no
+     * frontend uid to check.
+     */
+    public void startForegroundInFreeform() {
+        Context context = systemContext;
+        if (context == null) return;
+        try {
+            // The floating frame is an overlay on the default display, so the "top task" there is
+            // not the app inside the frame. Never stack a second freeform window on top of it.
+            if (FreeformWindowManager.hasWindow()) return;
+            SystemServiceHolder.init();
+            if (SystemServiceHolder.activityTaskManager == null) return;
+            List<ActivityManager.RunningTaskInfo> tasks = SystemServiceHolder.activityTaskManager
+                    .getTasks(5, false, false, Display.DEFAULT_DISPLAY);
+            if (tasks == null) return;
+            for (ActivityManager.RunningTaskInfo task : tasks) {
+                if (task == null) continue;
+                if (readIntField(task, "displayId", Display.DEFAULT_DISPLAY)
+                        != Display.DEFAULT_DISPLAY) {
+                    continue;
+                }
+                Object topActivity = readField(task, "topActivity");
+                if (!(topActivity instanceof ComponentName)) continue;
+                ComponentName component = (ComponentName) topActivity;
+                String packageName = component.getPackageName();
+                if (isExcludedFromGesture(packageName)) continue;
+                int taskId = readIntField(task, "taskId", -1);
+                if (taskId == -1) taskId = readIntField(task, "id", -1);
+                if (taskId == -1) return;
+                int userId = readIntField(task, "userId", 0);
+                DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+                int width = Math.max(1, Math.round(metrics.widthPixels
+                        * FreeformSettings.windowWidthPercent(context) / 100f));
+                int height = Math.max(1, Math.round(metrics.heightPixels
+                        * FreeformSettings.windowHeightPercent(context) / 100f));
+                Log.i(TAG, "gesture: floating " + packageName + "/" + component.getClassName()
+                        + " task=" + taskId + " user=" + userId);
+                FreeformWindowManager.addWindow(handler, context, packageName,
+                        component.getClassName(), userId, taskId, null,
+                        width, height, metrics.densityDpi);
+                return;
+            }
+        } catch (Throwable error) {
+            Log.e(TAG, "startForegroundInFreeform failed", error);
+        }
+    }
+
+    /**
+     * The launcher, the system UI and our own apps have no task that should become a floating
+     * window. The home package is resolved lazily because it can differ per device and user.
+     */
+    private boolean isExcludedFromGesture(String packageName) {
+        if (packageName == null) return true;
+        if (CORE_PACKAGE.equals(packageName) || SIDEBAR_PACKAGE.equals(packageName)) return true;
+        if ("com.android.systemui".equals(packageName) || "android".equals(packageName)) {
+            return true;
+        }
+        if (homePackage == null) {
+            try {
+                Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+                ResolveInfo info = systemContext.getPackageManager()
+                        .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+                homePackage = info != null && info.activityInfo != null
+                        ? info.activityInfo.packageName : "";
+            } catch (Throwable error) {
+                Log.w(TAG, "could not resolve the home package", error);
+                homePackage = "";
+            }
+        }
+        return packageName.equals(homePackage);
+    }
+
+    private static int readIntField(Object target, String name, int fallback) {
+        Object value = readField(target, name);
+        return value instanceof Integer ? (Integer) value : fallback;
     }
 
     /**
