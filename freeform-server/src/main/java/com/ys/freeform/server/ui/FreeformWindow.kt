@@ -819,6 +819,20 @@ class FreeformWindow(
     }
 
     /**
+     * Position memory for the full window in the orientation currently on screen. Device rotation
+     * changes the usable screen, so a coordinate saved in one orientation must not be reused in
+     * the other; keeping one slot per orientation lets the window be restored where it belongs.
+     */
+    private fun currentWindowPosition(): SavedPosition =
+        if (defaultDisplayWidth > defaultDisplayHeight) freeformConfig.landscapeWindowPosition
+        else freeformConfig.portraitWindowPosition
+
+    /** Position memory for the floating app icon in the orientation currently on screen. */
+    private fun currentIconPosition(): SavedPosition =
+        if (defaultDisplayWidth > defaultDisplayHeight) freeformConfig.landscapeIconPosition
+        else freeformConfig.portraitIconPosition
+
+    /**
      * Minimize the window to a live, scaled-down copy of itself, or restore it.
      * Called in system handler.
      */
@@ -832,8 +846,16 @@ class FreeformWindow(
                 inHangUpY = windowParams.y
             }
             windowParams.apply {
-                x = freeformConfig.notInHangUpX
-                y = freeformConfig.notInHangUpY
+                val savedPosition = currentWindowPosition()
+                if (savedPosition.isSet) {
+                    x = savedPosition.x
+                    y = savedPosition.y
+                } else {
+                    // The window was minimized before a rotation, so no coordinate exists for
+                    // this orientation. Center it rather than restoring an off-screen position.
+                    x = 0
+                    y = 0
+                }
                 width = WindowManager.LayoutParams.WRAP_CONTENT
                 height = WindowManager.LayoutParams.WRAP_CONTENT
                 flags = flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
@@ -857,9 +879,9 @@ class FreeformWindow(
             makeSureFreeformInScreen()
             scheduleSafeAreaUpdate()
         } else {
-            freeformConfig.apply {
-                notInHangUpX = windowParams.x
-                notInHangUpY = windowParams.y
+            currentWindowPosition().apply {
+                x = windowParams.x
+                y = windowParams.y
             }
             topControlsView.visibility = View.GONE
             bottomControlsView.visibility = View.GONE
@@ -957,11 +979,11 @@ class FreeformWindow(
             restoreFromIcon()
             return
         }
-        freeformConfig.apply {
-            notInIconX = windowParams.x
-            notInIconY = windowParams.y
-            isIconified = true
+        currentIconPosition().apply {
+            x = windowParams.x
+            y = windowParams.y
         }
+        freeformConfig.isIconified = true
         topControlsView.visibility = View.GONE
         bottomControlsView.visibility = View.GONE
         minimizedCloseView.visibility = View.GONE
@@ -1022,8 +1044,15 @@ class FreeformWindow(
         windowParams.apply {
             width = WindowManager.LayoutParams.WRAP_CONTENT
             height = WindowManager.LayoutParams.WRAP_CONTENT
-            x = freeformConfig.notInIconX
-            y = freeformConfig.notInIconY
+            val savedPosition = currentIconPosition()
+            if (savedPosition.isSet) {
+                x = savedPosition.x
+                y = savedPosition.y
+            } else {
+                // Iconified before a rotation: no coordinate exists for this orientation.
+                x = 0
+                y = 0
+            }
             flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         }
         freeformView.setOnTouchListener(this)

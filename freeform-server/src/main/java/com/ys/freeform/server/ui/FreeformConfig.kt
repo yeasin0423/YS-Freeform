@@ -6,6 +6,18 @@ package com.ys.freeform.server.ui
  */
 const val NO_HANG_UP_POSITION = Int.MIN_VALUE
 
+/**
+ * A remembered window position. The freeform window is addressed by its center, so the values are
+ * screen-center-relative. The sentinel means "no position saved for this orientation yet".
+ */
+data class SavedPosition(
+    var x: Int = NO_HANG_UP_POSITION,
+    var y: Int = NO_HANG_UP_POSITION
+) {
+    val isSet: Boolean
+        get() = x != NO_HANG_UP_POSITION && y != NO_HANG_UP_POSITION
+}
+
 data class FreeformConfig @JvmOverloads constructor(
     var width: Int,
     var height: Int,
@@ -18,16 +30,16 @@ data class FreeformConfig @JvmOverloads constructor(
     var hangUpWidth: Int = 300,
     var hangUpHeight: Int = 400,
     var isHangUp: Boolean = false,
-    // 记录挂起前的位置，以便恢复
-    var notInHangUpX: Int = 0,
-    var notInHangUpY: Int = 0,
+    // 记录挂起前的位置，以便恢复；按屏幕方向分别保存，旋转后不会把窗口恢复到屏幕外
+    var portraitWindowPosition: SavedPosition = SavedPosition(),
+    var landscapeWindowPosition: SavedPosition = SavedPosition(),
     // 记录挂起后的位置，以便再次挂起时恢复
     var inHangUpX: Int = NO_HANG_UP_POSITION,
     var inHangUpY: Int = NO_HANG_UP_POSITION,
-    // 最小化到图标的状态与位置
+    // 最小化到图标的状态与位置；窗口位置也按屏幕方向分别保存
     var isIconified: Boolean = false,
-    var notInIconX: Int = 0,
-    var notInIconY: Int = 0,
+    var portraitIconPosition: SavedPosition = SavedPosition(),
+    var landscapeIconPosition: SavedPosition = SavedPosition(),
     var inIconX: Int = NO_HANG_UP_POSITION,
     var inIconY: Int = NO_HANG_UP_POSITION,
     //小窗屏幕宽高，与view的比例
