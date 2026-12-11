@@ -78,9 +78,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     companion object {
         private const val TAG = "SidebarService"
-        private const val SIDELINE_WIDTH = 120
-        //侧边条移动时的宽度
-        private const val SIDELINE_MOVE_WIDTH = 200
+        // The window is only a little wider than the drawn pill. A wider window used to swallow
+        // taps near the screen edge, which made dialogs (such as the package installer) ignore
+        // their right-hand buttons; the transparent margin is now a few pixels at most.
+        private const val SIDELINE_WIDTH = 32
         private const val SIDELINE_HEIGHT = 260
         //侧边条屏幕边缘偏移量
         private const val OFFSET_PORTRAIT = 20
@@ -184,10 +185,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     override fun beginMoveSideline() {
         logger.d("beginMoveSideline")
-        layoutParams.apply {
-            width = SIDELINE_MOVE_WIDTH
-        }
-        updateViewLayout()
     }
 
     /**
@@ -209,7 +206,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     override fun endMoveSideline() {
         logger.d("endMoveSideline")
         layoutParams.apply {
-            width = SIDELINE_WIDTH
             y = constrainY(y)
         }
         updateViewLayout()
@@ -258,6 +254,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (isShowingSideline) return
 
         logger.d("showView")
+        // A previous hide animation may have left the view translated off screen.
+        sideLineView.translationX = 0f
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY

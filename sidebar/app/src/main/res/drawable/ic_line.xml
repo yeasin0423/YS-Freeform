@@ -1,9 +1,18 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="200dp"
-    android:height="200dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="1024">
-  <path
-      android:pathData="M512,70c33.1,0 60,26.9 60,60v764c0,33.1 -26.9,60 -60,60s-60,-26.9 -60,-60V130c0,-33.1 26.9,-60 60,-60z"
-      android:fillColor="#bfbfbf"/>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The sideline window is only as wide as this pill's touch band. The item insets keep the drawn
+    pill at its original size (about 14 x 224 px on the target display) instead of stretching it
+    to the narrower window, so the handle looks unchanged while its blocking area shrinks.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:left="9px"
+        android:right="9px"
+        android:top="18px"
+        android:bottom="18px">
+        <shape android:shape="rectangle">
+            <corners android:radius="7px" />
+            <solid android:color="#bfbfbf" />
+        </shape>
+    </item>
+</layer-list>
