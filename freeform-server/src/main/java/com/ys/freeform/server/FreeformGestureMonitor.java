@@ -19,12 +19,14 @@ import android.view.MotionEvent;
 import java.util.Arrays;
 
 /**
- * Watches the default display for a multi-finger upward swipe and asks the UI service to move the
- * foreground app into freeform.
+ * Fallback detector for the default display: watches for a multi-finger upward swipe and asks the
+ * UI service to move the foreground app into freeform.
  *
- * The stream is an {@code InputMonitor}: it is a copy of the dispatch, so the app underneath still
- * receives the same gesture. That is intentional. Consuming the gesture would require intercepting
- * the input pipeline itself, which is far riskier inside system_server.
+ * The primary path is {@link FreeformInputFilter}, which receives the stream before dispatch and
+ * can keep the gesture away from the app. The monitor is used only when another component already
+ * owns the single input-filter slot. Here the stream is a copy of the dispatch, so the app
+ * underneath still receives the same gesture; that limitation is preferable to disabling the
+ * user's accessibility input filter.
  */
 public final class FreeformGestureMonitor {
     private static final String TAG = "YS-Freeform/GestureMonitor";

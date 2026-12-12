@@ -66,28 +66,37 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         } catch (Exception e) {
             Log.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);
         }
-        startGestureMonitor(0);
+        startGestureDetection(0);
     }
 
     /**
-     * The input service is published later than the display service, so retry until its binder is
-     * available. This only exists to avoid a startup ordering dependency, not because monitoring
-     * is expected to fail on a healthy boot.
+     * Prefer the input filter: it is the only mechanism that can keep the three-finger swipe from
+     * reaching the app. If another component (typically accessibility) already owns the single
+     * filter slot, fall back to the read-only gesture monitor so the feature still works.
+     *
+     * <p>The input service is published later than the display service, so retry until its binder
+     * is available. This only exists to avoid a startup ordering dependency, not because
+     * detection is expected to fail on a healthy boot.
      */
-    private void startGestureMonitor(int attempt) {
+    private void startGestureDetection(int attempt) {
+        if (FreeformInputFilter.isInstalled()) return;
         if (FreeformGestureMonitor.isRunning()) return;
+        if (FreeformInputFilter.install(systemContext, handler, this::startForegroundInFreeform)) {
+            Log.i(TAG, "three-finger gesture input filter started");
+            return;
+        }
         SystemServiceHolder.init();
         if (SystemServiceHolder.inputManagerService != null) {
             if (FreeformGestureMonitor.start(systemContext, handler, this)) {
-                Log.i(TAG, "three-finger gesture monitor started");
+                Log.i(TAG, "three-finger gesture monitor started (fallback)");
                 return;
             }
         }
         if (attempt >= 30) {
-            Log.w(TAG, "three-finger gesture monitor could not start");
+            Log.w(TAG, "three-finger gesture detection could not start");
             return;
         }
-        handler.postDelayed(() -> startGestureMonitor(attempt + 1), 1000);
+        handler.postDelayed(() -> startGestureDetection(attempt + 1), 1000);
     }
 
     @Override
