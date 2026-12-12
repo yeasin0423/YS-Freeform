@@ -61,18 +61,41 @@ class FreeformTaskStackListener(
 
     }
 
+    /**
+     * The system refused a launch that was aimed at the freeform display, so the floating frame
+     * never gets an app in it. Close the empty frame and open the app on the main display instead:
+     * without the fallback the tap would silently do nothing and leave a black window behind.
+     */
     override fun onActivityLaunchOnSecondaryDisplayFailed(
         taskInfo: ActivityManager.RunningTaskInfo?,
         requestedDisplayId: Int
     ) {
-
+        if (requestedDisplayId != displayId) return
+        dlog(TAG, "launch on freeform display $displayId failed: $taskInfo")
+        window.postOnHandler {
+            onFreeformLaunchRejected(
+                "launch on freeform display failed",
+                openOnMainDisplay = true
+            )
+        }
     }
 
+    /**
+     * The system already moved the launch to the main display, so the app is visible fullscreen
+     * and the floating frame is empty. Tear the frame down without launching a second copy.
+     */
     override fun onActivityLaunchOnSecondaryDisplayRerouted(
         taskInfo: ActivityManager.RunningTaskInfo?,
         requestedDisplayId: Int
     ) {
-
+        if (requestedDisplayId != displayId) return
+        dlog(TAG, "launch on freeform display $displayId rerouted: $taskInfo")
+        window.postOnHandler {
+            onFreeformLaunchRejected(
+                "launch rerouted to the main display",
+                openOnMainDisplay = false
+            )
+        }
     }
 
     override fun onTaskCreated(taskId: Int, componentName: ComponentName?) {

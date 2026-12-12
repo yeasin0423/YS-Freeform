@@ -1638,6 +1638,32 @@ class FreeformWindow(
             if (delay) DISPLAY_RELEASE_DELAY_MS else 0)
     }
 
+    /**
+     * A launch aimed at this window's display was refused or rerouted by the system. The floating
+     * frame has no app to show, so close it. When the launch failed outright, reopen the app on
+     * the main display so the user still gets what they tapped; a rerouted launch is already
+     * visible there and must not be started twice.
+     */
+    fun onFreeformLaunchRejected(reason: String, openOnMainDisplay: Boolean) {
+        if (destroyed.get()) return
+        Log.i(TAG, "onFreeformLaunchRejected: $reason, openOnMainDisplay=$openOnMainDisplay")
+        if (openOnMainDisplay) {
+            // Hide the empty frame before the fullscreen app paints, so it does not cover it.
+            if (::freeformLayout.isInitialized) {
+                runCatching {
+                    freeformLayout.alpha = 0f
+                    windowParams.flags = windowParams.flags or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    windowManager.updateViewLayout(freeformLayout, windowParams)
+                }.onFailure { Log.e(TAG, "could not hide the empty frame", it) }
+            }
+            runCatching {
+                YSFreeformServiceHolder.startApp(context, appConfig, Display.DEFAULT_DISPLAY)
+            }.onFailure { Log.e(TAG, "main-display launch fallback failed", it) }
+        }
+        destroy(reason)
+    }
+
     fun destroy(
         callReason: String,
         shouldRemoveTask: Boolean = false,
