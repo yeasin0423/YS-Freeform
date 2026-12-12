@@ -29,6 +29,11 @@ class ExitAnimationOverlay internal constructor(
     private val contentTop: Int,
     private val contentWidth: Int,
     private val contentHeight: Int,
+    /** The area the app really occupies once it is fullscreen (system bars excluded). */
+    private val targetLeft: Int,
+    private val targetTop: Int,
+    private val targetWidth: Int,
+    private val targetHeight: Int,
     private val onExpanded: () -> Unit,
 ) {
     private var animator: ValueAnimator? = null
@@ -60,6 +65,13 @@ class ExitAnimationOverlay internal constructor(
         val startScaleY = contentHeight.toFloat() / screenHeight
         val startTranslationX = contentLeft.toFloat()
         val startTranslationY = contentTop.toFloat()
+        // Fill the app's real fullscreen area instead of the whole physical display. Expanding
+        // under the status and navigation bars made the copy larger than the app, so it visibly
+        // shrank back into the insets after the task had already moved.
+        val endScaleX = targetWidth.toFloat() / screenWidth
+        val endScaleY = targetHeight.toFloat() / screenHeight
+        val endTranslationX = targetLeft.toFloat()
+        val endTranslationY = targetTop.toFloat()
         image.pivotX = 0f
         image.pivotY = 0f
         image.scaleX = startScaleX
@@ -73,10 +85,12 @@ class ExitAnimationOverlay internal constructor(
             interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { valueAnimator ->
                 val fraction = valueAnimator.animatedValue as Float
-                image.scaleX = startScaleX + (1f - startScaleX) * fraction
-                image.scaleY = startScaleY + (1f - startScaleY) * fraction
-                image.translationX = startTranslationX * (1f - fraction)
-                image.translationY = startTranslationY * (1f - fraction)
+                image.scaleX = startScaleX + (endScaleX - startScaleX) * fraction
+                image.scaleY = startScaleY + (endScaleY - startScaleY) * fraction
+                image.translationX = startTranslationX +
+                        (endTranslationX - startTranslationX) * fraction
+                image.translationY = startTranslationY +
+                        (endTranslationY - startTranslationY) * fraction
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -147,11 +161,17 @@ object FreeformExitAnimation {
         contentTop: Int,
         contentWidth: Int,
         contentHeight: Int,
+        targetLeft: Int,
+        targetTop: Int,
+        targetWidth: Int,
+        targetHeight: Int,
         onExpanded: () -> Unit,
     ): ExitAnimationOverlay? {
         val screenWidth = window.defaultDisplayWidth
         val screenHeight = window.defaultDisplayHeight
-        if (screenWidth <= 0 || screenHeight <= 0 || contentWidth <= 0 || contentHeight <= 0) {
+        if (screenWidth <= 0 || screenHeight <= 0 || contentWidth <= 0 || contentHeight <= 0 ||
+            targetWidth <= 0 || targetHeight <= 0
+        ) {
             bitmap.recycle()
             return null
         }
@@ -186,7 +206,8 @@ object FreeformExitAnimation {
             window.windowManager.addView(overlay, params)
             ExitAnimationOverlay(
                 window, overlay, image, bitmap, screenWidth, screenHeight,
-                contentLeft, contentTop, contentWidth, contentHeight, onExpanded
+                contentLeft, contentTop, contentWidth, contentHeight,
+                targetLeft, targetTop, targetWidth, targetHeight, onExpanded
             )
         }.onFailure {
             Log.w(TAG, "could not add the maximize overlay", it)

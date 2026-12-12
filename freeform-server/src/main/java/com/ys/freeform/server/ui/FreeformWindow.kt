@@ -1294,13 +1294,25 @@ class FreeformWindow(
         }
         val location = IntArray(2)
         freeformView.getLocationOnScreen(location)
+        // The app does not fill the physical display: the status and navigation bars keep their
+        // own strips. Growing the copy to the full display made it overflow under the bars and
+        // then snap back into the real app area once the task had moved.
+        val insets = systemBarInsets()
+        val targetLeft = insets.left
+        val targetTop = insets.top
+        val targetWidth = (defaultDisplayWidth - insets.left - insets.right).coerceAtLeast(1)
+        val targetHeight = (defaultDisplayHeight - insets.top - insets.bottom).coerceAtLeast(1)
         val overlay = FreeformExitAnimation.showOverlay(
             this,
             bitmap,
             location[0],
             location[1],
             freeformView.width,
-            freeformView.height
+            freeformView.height,
+            targetLeft,
+            targetTop,
+            targetWidth,
+            targetHeight
         ) { moveTaskToMainDisplay(taskId) }
         if (overlay == null) {
             moveTaskToMainDisplay(taskId)
