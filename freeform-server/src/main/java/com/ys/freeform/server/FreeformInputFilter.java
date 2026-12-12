@@ -1,7 +1,6 @@
 package com.ys.freeform.server;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
 import android.util.SparseArray;
@@ -68,6 +67,8 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private final Runnable trigger;
     /** Runs on the UI handler when another component replaces this filter. */
     private final Runnable onLost;
+    /** {@code MotionEvent.getDisplayId()} is hidden from the public SDK, so resolve it once. */
+    private final Method displayIdMethod;
 
     private volatile IInputFilterHost host;
 
@@ -96,6 +97,20 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         this.handler = handler;
         this.trigger = trigger;
         this.onLost = onLost;
+        this.displayIdMethod = findDisplayIdMethod();
+    }
+
+    private static Method findDisplayIdMethod() {
+        try {
+            Method method = MotionEvent.class.getMethod("getDisplayId");
+            method.setAccessible(true);
+            return method;
+        } catch (Throwable error) {
+            // Present since Android 10; assume the phone's own display if an OEM removed it.
+            Log.w(TAG, "MotionEvent.getDisplayId is not available; assuming the default display",
+                    error);
+            return null;
+        }
     }
 
     /**
@@ -179,19 +194,27 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             resetStream();
         } finally {
             // InputManagerService.filterInputEvent() hands ownership of the event to the filter.
-            event.recycle();
+            // InputEvent.recycle() is hidden from the public SDK, but MotionEvent exposes its own
+            // public recycle() and KeyEvent now holds no native memory, so the GC can take it.
+            if (event instanceof MotionEvent) {
+                ((MotionEvent) event).recycle();
+            }
         }
     }
 
-    private static boolean isTouchscreenOnDefaultDisplay(MotionEvent event) {
+    private boolean isTouchscreenOnDefaultDisplay(MotionEvent event) {
         if ((event.getSource() & InputDevice.SOURCE_TOUCHSCREEN)
                 != InputDevice.SOURCE_TOUCHSCREEN) {
             return false;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return event.getDisplayId() == Display.DEFAULT_DISPLAY;
+        Method method = displayIdMethod;
+        if (method == null) return true;
+        try {
+            return ((Integer) method.invoke(event)).intValue() == Display.DEFAULT_DISPLAY;
+        } catch (Throwable error) {
+            Log.w(TAG, "could not read the input display", error);
+            return true;
         }
-        return true;
     }
 
     private void handleTouch(MotionEvent event, int policyFlags) {
