@@ -73,7 +73,9 @@ class EntryAnimationOverlay internal constructor(
             .translationY(frameCenterY - screenCenterY)
             .alpha(0f)
             .setDuration(DURATION_MS)
-            .setInterpolator(DecelerateInterpolator(1.6f))
+            // A gentler curve than the old 1.6 so the longer duration is spread across the whole
+            // morph instead of finishing most of the shrink in the first few frames.
+            .setInterpolator(DecelerateInterpolator(1.2f))
             .withEndAction { remove() }
             .start()
         return true
@@ -94,7 +96,10 @@ class EntryAnimationOverlay internal constructor(
 
     private companion object {
         const val TAG = "YS-Freeform/EntryAnimation"
-        const val DURATION_MS = 320L
+        // Long enough to read as the app shrinking instead of a cut. The window reveal and the
+        // first rendered frame are intentionally separated: the snapshot starts moving only once
+        // the floating window has real content, so this is the full visible morph time.
+        const val DURATION_MS = 560L
     }
 }
 
