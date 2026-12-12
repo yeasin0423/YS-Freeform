@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
@@ -37,22 +40,94 @@ import com.ys.sidebar.R
 import com.ys.sidebar.bean.SidebarAppInfo
 import com.ys.sidebar.utils.toKey
 
+/**
+ * The launcher entry: manage which apps are pinned to the sidebar. The floating window and
+ * gesture options live one tap away behind the gear, so the common task is not buried under
+ * sliders and switches.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SidebarHomePage(
+    viewModel: SidebarSettingsViewModel,
+    onOpenSettings: () -> Unit
+) {
+    val sidebarApps by viewModel.appListFlow.collectAsState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.sidebar_label)) },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            painter = painterResource(R.drawable.settings_24px),
+                            contentDescription = stringResource(R.string.sidebar_settings_description)
+                        )
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item {
+                SidebarSettingSwitch(
+                    title = stringResource(R.string.sidebar_predicted_apps),
+                    summary = stringResource(R.string.sidebar_predicted_apps_summary),
+                    isChecked = viewModel.isPredictedAppsEnabled(),
+                    enabled = viewModel.isEnabled,
+                    onCheckedChange = { viewModel.setPredictedAppsEnabled(it) }
+                )
+            }
+            item {
+                SettingsSectionHeader(stringResource(R.string.sidebar_app_setting_label))
+            }
+            items(
+                items = sidebarApps,
+                key = { it.toKey() }
+            ) { appInfo ->
+                SidebarAppListItem(
+                    appInfo = appInfo,
+                    onCheckedChange = { isChecked ->
+                        if (isChecked) {
+                            viewModel.addPinnedApp(appInfo)
+                        } else {
+                            viewModel.deletePinnedApp(appInfo)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SidebarSettingsPage(
-    viewModel: SidebarSettingsViewModel
+    viewModel: SidebarSettingsViewModel,
+    onBack: () -> Unit
 ) {
     val mainChecked = rememberSaveable { mutableStateOf(viewModel.getSidebarEnabled()) }
     val settings by viewModel.freeformSettings.collectAsState()
-    val sidebarApps by viewModel.appListFlow.collectAsState()
-    // Read the states here rather than inside the LazyColumn builder: the builder is not a
-    // composition scope, so state read there would not trigger the list to update.
-    val sidebarEnabled = mainChecked.value
     val canEdit = viewModel.isEnabled
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.sidebar_label)) })
+            TopAppBar(
+                title = { Text(stringResource(R.string.sidebar_settings_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_back_24px),
+                            contentDescription = stringResource(R.string.sidebar_back)
+                        )
+                    }
+                }
+            )
         }
     ) { paddingValues ->
         LazyColumn(
@@ -65,7 +140,7 @@ fun SidebarSettingsPage(
                 SidebarSettingSwitch(
                     title = stringResource(R.string.enable_sideline),
                     summary = null,
-                    isChecked = sidebarEnabled,
+                    isChecked = mainChecked.value,
                     enabled = canEdit,
                     onCheckedChange = {
                         mainChecked.value = it
@@ -180,35 +255,6 @@ fun SidebarSettingsPage(
                     onClick = { viewModel.resetFreeformSettings() }
                 ) {
                     Text(stringResource(R.string.freeform_settings_reset))
-                }
-            }
-
-            if (sidebarEnabled) {
-                item {
-                    SidebarSettingSwitch(
-                        title = stringResource(R.string.sidebar_predicted_apps),
-                        summary = stringResource(R.string.sidebar_predicted_apps_summary),
-                        isChecked = viewModel.isPredictedAppsEnabled(),
-                        onCheckedChange = { viewModel.setPredictedAppsEnabled(it) }
-                    )
-                }
-                item {
-                    SettingsSectionHeader(stringResource(R.string.sidebar_app_setting_label))
-                }
-                items(
-                    items = sidebarApps,
-                    key = { it.toKey() }
-                ) { appInfo ->
-                    SidebarAppListItem(
-                        appInfo = appInfo,
-                        onCheckedChange = { isChecked ->
-                            if (isChecked) {
-                                viewModel.addPinnedApp(appInfo)
-                            } else {
-                                viewModel.deletePinnedApp(appInfo)
-                            }
-                        }
-                    )
                 }
             }
         }

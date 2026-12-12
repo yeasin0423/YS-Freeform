@@ -5,6 +5,8 @@
     <string name="enable_sideline">Use Sidebar</string>
     <string name="sidebar_label">Sidebar</string>
     <string name="sidebar_summary">Quickly open apps in a floating window</string>
+    <string name="sidebar_settings_title">Settings</string>
+    <string name="sidebar_back">Back</string>
     <string name="sidebar_app_setting_label">Pinned apps</string>
     <string name="sidebar_settings_description">Open sidebar settings</string>
     <string name="sidebar_predicted_apps">Show app suggestions</string>

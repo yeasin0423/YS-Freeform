@@ -189,9 +189,10 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     }
 
     fun isPredictedAppsEnabled(): Boolean =
-        sp.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
+        isEnabled && sp.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
 
     fun setPredictedAppsEnabled(enabled: Boolean) {
+        if (!isEnabled) return
         sp.edit {
             putBoolean(KEY_SHOW_PREDICTED_APPS, enabled)
         }

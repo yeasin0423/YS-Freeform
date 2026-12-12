@@ -239,6 +239,8 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         appContext.startActivity(
             Intent(appContext, SidebarSettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(SidebarSettingsActivity.EXTRA_OPEN_SETTINGS, true)
             }
         )
     }
