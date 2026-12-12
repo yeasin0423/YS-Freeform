@@ -3,8 +3,6 @@ package com.ys.freeform.server;
 import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
-import android.os.IBinder;
-import android.os.ServiceManager;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Display;
@@ -48,20 +46,28 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private static final float HORIZONTAL_SLACK_FRACTION = 0.4f;
     // A pointer moving back down by this much means the user is scrolling, not floating.
     private static final float REVERSE_SLOP_DP = 12f;
-    // Give up if the fingers stay on the screen without making upward progress. This keeps a
-    // three-finger long press from being swallowed while still allowing a slow swipe to finish.
-    private static final long STALL_TIMEOUT_MS = 220L;
-    private static final float PROGRESS_EPSILON_PX = 1f;
 
     private static final int DECISION_KEEP = 0;
     private static final int DECISION_CONSUME = 1;
     private static final int DECISION_REPLAY = 2;
+
+    /** {@link #install} result: the filter is running. */
+    public static final int INSTALLED = 1;
+    /** {@link #install} result: the input or window service is not published yet; retry. */
+    public static final int RETRY = 0;
+    /**
+     * {@link #install} result: another component (usually accessibility) owns the single filter
+     * slot, so the caller must fall back to the monitor. Never replace that filter.
+     */
+    public static final int BLOCKED = -1;
 
     private static volatile FreeformInputFilter installed;
 
     private final Context context;
     private final Handler handler;
     private final Runnable trigger;
+    /** Runs on the UI handler when another component replaces this filter. */
+    private final Runnable onLost;
 
     private volatile IInputFilterHost host;
 
@@ -82,41 +88,46 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private MotionEvent cancelPrefix;
     private int cancelPrefixFlags;
     private long holdStartTime;
-    private long lastProgressTime;
-    private float bestUpward;
     private long lastTriggerTime = -TRIGGER_COOLDOWN_MS;
 
-    private FreeformInputFilter(Context context, Handler handler, Runnable trigger) {
+    private FreeformInputFilter(
+            Context context, Handler handler, Runnable trigger, Runnable onLost) {
         this.context = context;
         this.handler = handler;
         this.trigger = trigger;
+        this.onLost = onLost;
     }
 
     /**
-     * Installs the filter once. Returns false when the local window manager is not published yet
-     * or when another filter (for example an accessibility filter) is already installed; the
-     * caller then falls back to the monitor-based detector.
+     * Installs the filter once. Returns {@link #INSTALLED}, {@link #RETRY} when the local window
+     * manager is not published yet, or {@link #BLOCKED} when another filter (for example an
+     * accessibility filter) already owns the slot.
      */
-    public static synchronized boolean install(Context context, Handler handler, Runnable trigger) {
-        if (installed != null) return true;
+    public static synchronized int install(
+            Context context, Handler handler, Runnable trigger, Runnable onLost) {
+        if (installed != null) return INSTALLED;
 
         Object windowManager;
         try {
             windowManager = LocalServices.getService(WindowManagerInternal.class);
         } catch (Throwable error) {
             Log.w(TAG, "could not resolve the window manager local service", error);
-            return false;
+            return RETRY;
         }
         if (windowManager == null) {
             Log.w(TAG, "window manager local service is not available yet");
-            return false;
+            return RETRY;
         }
         if (hasExistingInputFilter(windowManager)) {
             Log.w(TAG, "another input filter is installed; not replacing it");
-            return false;
+            return BLOCKED;
         }
 
-        FreeformInputFilter filter = new FreeformInputFilter(context, handler, trigger);
+        FreeformInputFilter filter = new FreeformInputFilter(context, handler, trigger, onLost);
+        // install() runs on the UI handler, so the settings read is safe here. Doing it before the
+        // filter is enabled means the very first event already sees the user's real pointer count
+        // and distance instead of the fallback values.
+        filter.refreshSettings();
         try {
             Method setter = windowManager.getClass()
                     .getMethod("setInputFilter", IInputFilter.class);
@@ -125,10 +136,10 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             installed = filter;
             filter.startRefreshing();
             Log.i(TAG, "input filter installed; the three-finger swipe will be consumed");
-            return true;
+            return INSTALLED;
         } catch (Throwable error) {
             Log.w(TAG, "could not install the input filter", error);
-            return false;
+            return RETRY;
         }
     }
 
@@ -144,6 +155,14 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     @Override
     public void uninstall() {
         host = null;
+        if (installed == this) {
+            // Accessibility can install its filter after boot and take the single slot from us.
+            // Fall back to the monitor instead of silently losing the gesture.
+            installed = null;
+            resetStream();
+            Log.w(TAG, "input filter was replaced; re-evaluating gesture detection");
+            handler.post(onLost);
+        }
     }
 
     @Override
@@ -179,7 +198,11 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         final int action = event.getActionMasked();
 
         if (consuming) {
-            // The app already received ACTION_CANCEL; swallow the rest of the physical stream.
+            // The app already received ACTION_CANCEL; swallow the rest of that physical stream.
+            if (event.getDeviceId() != streamDeviceId) {
+                forward(event, policyFlags);
+                return;
+            }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 resetStream();
             }
@@ -195,9 +218,9 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             return;
         }
 
-        if (tracking && event.getDeviceId() != streamDeviceId
-                && action != MotionEvent.ACTION_DOWN) {
-            // A second touch device is active; keep its stream away from the gesture state.
+        if (tracking && event.getDeviceId() != streamDeviceId) {
+            // A second touch device is active. Do not disturb the tracked stream: its buffered
+            // events would otherwise be lost and the app would see a truncated gesture.
             forward(event, policyFlags);
             return;
         }
@@ -248,8 +271,9 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             case MotionEvent.ACTION_POINTER_UP:
                 if (holding) {
                     buffer(event, policyFlags);
-                    // A finger leaving before the swipe completes is not our gesture.
-                    if (decide(event) != DECISION_CONSUME) replayHeld();
+                    // A finger leaving before the swipe completes is not our gesture, so decide()
+                    // replays the buffered stream and the app continues normally.
+                    decide(event);
                 } else {
                     forward(event, policyFlags);
                 }
@@ -258,14 +282,11 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             case MotionEvent.ACTION_UP:
                 if (holding) {
                     buffer(event, policyFlags);
-                    if (decide(event) != DECISION_CONSUME) {
-                        replayHeld();
-                    }
-                    resetStream();
+                    decide(event);
                 } else {
                     forward(event, policyFlags);
-                    resetStream();
                 }
+                resetStream();
                 break;
 
             case MotionEvent.ACTION_CANCEL:
@@ -287,8 +308,6 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private void beginHold(MotionEvent event, int policyFlags) {
         holding = true;
         holdStartTime = event.getEventTime();
-        lastProgressTime = holdStartTime;
-        bestUpward = 0f;
         cancelPrefix = buildPrefixCancel(event);
         cancelPrefixFlags = policyFlags;
         // Buffer the pointer-down too, so a replay contains a complete stream.
@@ -329,19 +348,14 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
                 Math.max(0f, upward) * HORIZONTAL_SLACK_FRACTION);
         final long elapsed = event.getEventTime() - holdStartTime;
 
+        // Match the monitor's precedence: an over-long gesture is not ours even if it covered the
+        // distance in one late jump.
+        if (elapsed > durationMs) return DECISION_REPLAY;
         if (upward >= distanceDp * density && Math.abs(travelX) <= maxHorizontal) {
             return DECISION_CONSUME;
         }
         if (Math.abs(travelX) > maxHorizontal) return DECISION_REPLAY;
         if (-upward > REVERSE_SLOP_DP * density) return DECISION_REPLAY;
-        if (elapsed > durationMs) return DECISION_REPLAY;
-
-        if (upward > bestUpward + PROGRESS_EPSILON_PX) {
-            bestUpward = upward;
-            lastProgressTime = event.getEventTime();
-        } else if (event.getEventTime() - lastProgressTime > STALL_TIMEOUT_MS) {
-            return DECISION_REPLAY;
-        }
         return DECISION_KEEP;
     }
 
@@ -350,14 +364,12 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         consuming = true;
         recycleHeld();
 
-        MotionEvent prefix = cancelPrefix;
+        // cancelPrefix was built as ACTION_CANCEL for exactly the pointers the app has seen.
+        MotionEvent cancel = cancelPrefix;
         cancelPrefix = null;
-        if (prefix != null) {
-            MotionEvent cancel = MotionEvent.obtain(prefix);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
+        if (cancel != null) {
             forward(cancel, cancelPrefixFlags);
             cancel.recycle();
-            prefix.recycle();
         }
 
         final long now = event.getEventTime();
@@ -467,21 +479,16 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         });
     }
 
-    /** True when accessibility or another system component already owns the single filter slot. */
+    /**
+     * True when accessibility or another system component already owns the single filter slot.
+     * Returns true when that cannot be determined, because replacing an unseen filter could break
+     * the user's accessibility setup.
+     */
     private static boolean hasExistingInputFilter(Object windowManager) {
-        Object inputManager = null;
         Object wms = readField(windowManager, "this$0");
-        if (wms != null) inputManager = readField(wms, "mInputManager");
+        Object inputManager = readField(wms, "mInputManager");
         if (inputManager == null) {
-            IBinder binder = ServiceManager.getService(Context.INPUT_SERVICE);
-            if (binder != null && !binder.getClass().getName().contains("$Proxy")) {
-                inputManager = binder;
-            }
-        }
-        if (inputManager == null) {
-            // The binder is remote and the local InputManagerService could not be reached. Do not
-            // risk replacing an accessibility filter we cannot see.
-            Log.w(TAG, "could not inspect the current input filter");
+            Log.w(TAG, "could not reach the input manager to inspect the filter slot");
             return true;
         }
         for (Class<?> type = inputManager.getClass(); type != null; type = type.getSuperclass()) {
@@ -496,7 +503,8 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
                 return true;
             }
         }
-        return false;
+        Log.w(TAG, "input manager has no mInputFilter field");
+        return true;
     }
 
     private static Object readField(Object target, String name) {

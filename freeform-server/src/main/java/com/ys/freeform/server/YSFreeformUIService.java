@@ -81,10 +81,33 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
     private void startGestureDetection(int attempt) {
         if (FreeformInputFilter.isInstalled()) return;
         if (FreeformGestureMonitor.isRunning()) return;
-        if (FreeformInputFilter.install(systemContext, handler, this::startForegroundInFreeform)) {
+        int result = FreeformInputFilter.install(
+                systemContext, handler, this::startForegroundInFreeform,
+                () -> startGestureDetection(0));
+        if (result == FreeformInputFilter.INSTALLED) {
             Log.i(TAG, "three-finger gesture input filter started");
             return;
         }
+        if (result == FreeformInputFilter.BLOCKED) {
+            startGestureMonitor(0);
+            return;
+        }
+        // The framework services are still coming up. Keep retrying the filter: the monitor only
+        // sees a copy of the gesture, so it must stay a fallback for the blocked-slot case.
+        if (attempt >= 30) {
+            Log.w(TAG, "the input filter could not be installed; using the monitor");
+            startGestureMonitor(0);
+            return;
+        }
+        handler.postDelayed(() -> startGestureDetection(attempt + 1), 1000);
+    }
+
+    /**
+     * Fallback used only when another component owns the input-filter slot. The monitor receives
+     * a copy of the dispatch, so the app underneath still sees the swipe.
+     */
+    private void startGestureMonitor(int attempt) {
+        if (FreeformGestureMonitor.isRunning()) return;
         SystemServiceHolder.init();
         if (SystemServiceHolder.inputManagerService != null) {
             if (FreeformGestureMonitor.start(systemContext, handler, this)) {
@@ -96,7 +119,7 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             Log.w(TAG, "three-finger gesture detection could not start");
             return;
         }
-        handler.postDelayed(() -> startGestureDetection(attempt + 1), 1000);
+        handler.postDelayed(() -> startGestureMonitor(attempt + 1), 1000);
     }
 
     @Override
