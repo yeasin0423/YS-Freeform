@@ -1371,15 +1371,30 @@ class FreeformWindow(
         val maxHeight = (defaultDisplayHeight * 0.9).roundToInt()
         val layoutParams = freeformRootView.layoutParams
         if (layoutParams.width > maxWidth || layoutParams.height > maxHeight) {
+            // Shrink both axes by the same factor. Clamping width and height independently
+            // changed the window's aspect ratio while the virtual display kept the old one, so
+            // the app was stretched to fill the window. That is the "scales abnormally" state
+            // seen after an app requested a shape larger than the current screen.
+            val fit = min(
+                maxWidth / layoutParams.width.toFloat(),
+                maxHeight / layoutParams.height.toFloat()
+            ).coerceAtMost(1f)
+            val width = max(1, (layoutParams.width * fit).roundToInt())
+            val height = max(1, (layoutParams.height * fit).roundToInt())
             freeformRootView.layoutParams = layoutParams.apply {
-                // Clamp the requested size, not the still-miniature measured size, which has not
-                // been laid out yet when restoring from the minimized state.
-                width = min(layoutParams.width, maxWidth)
-                height = min(layoutParams.height, maxHeight)
+                this.width = width
+                this.height = height
             }
-            freeformConfig.width = freeformRootView.layoutParams.width
-            freeformConfig.height = freeformRootView.layoutParams.height
+            freeformConfig.width = width
+            freeformConfig.height = height
             freeformRootView.requestLayout()
+            // The controls follow the content scale for the smaller window.
+            applyControlScale()
+            // The display buffer has to match the new aspect ratio before the next frame,
+            // otherwise the TextureView stretches the old buffer into the new window.
+            updateHangUpSize()
+            measureScale()
+            resizeFreeformDisplay()
         }
         if (windowParams.x < -(defaultDisplayWidth / 2)) FreeformAnimation.moveInScreenAnimator(windowParams.x, -(defaultDisplayWidth / 2), 300, true, this)
         else if (windowParams.x > (defaultDisplayWidth / 2)) FreeformAnimation.moveInScreenAnimator(windowParams.x, (defaultDisplayWidth / 2), 300, true, this)
