@@ -202,8 +202,10 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
 
         public void resizeLocked(int width, int height, int densityDpi) {
             if (mWidth != width || mHeight != height || mDensityDpi != densityDpi) {
-                sendDisplayDeviceEventLocked(this, DISPLAY_DEVICE_EVENT_CHANGED);
-                sendTraversalRequestLocked();
+                // Update the device state before notifying the display manager. The CHANGED event
+                // and the traversal both read getDisplayDeviceInfoLocked(), so notifying first
+                // let them publish the previous mode and size for a frame. That stale frame is
+                // what stretched the app when the window was resized and rotated.
                 mWidth = width;
                 mHeight = height;
                 mMode = buildMode(width, height, mRefreshRate);
@@ -214,6 +216,8 @@ public class YSFreeformDisplayAdapter extends DisplayAdapter {
                 // this device when synced resolution switching is enabled, otherwise the visual
                 // scale is still handled by the output surface's buffer size.
                 mPendingChanges |= PENDING_RESIZE;
+                sendDisplayDeviceEventLocked(this, DISPLAY_DEVICE_EVENT_CHANGED);
+                sendTraversalRequestLocked();
             }
         }
 
