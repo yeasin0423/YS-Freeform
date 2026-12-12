@@ -30,9 +30,9 @@ public final class FreeformSettings {
     public static final int DEFAULT_GESTURE_DURATION_MS = 700;
     public static final int DEFAULT_WINDOW_WIDTH_PERCENT = 60;
     public static final int DEFAULT_WINDOW_HEIGHT_PERCENT = 53;
-    // The visible sidebar handle, not the touch window around it. These defaults reproduce the
-    // previous fixed 14x224 pixel pill on the target display.
-    public static final int DEFAULT_PILL_HEIGHT_DP = 75;
+    // The visible sidebar handle, not the touch window around it. The target display is 448 dpi
+    // (density 2.8), so 80dp x 5dp reproduces the previous fixed 224x14 pixel pill.
+    public static final int DEFAULT_PILL_HEIGHT_DP = 80;
     public static final int DEFAULT_PILL_THICKNESS_DP = 5;
 
     // Ranges are clamped in both directions so a bad Settings value cannot make the window
