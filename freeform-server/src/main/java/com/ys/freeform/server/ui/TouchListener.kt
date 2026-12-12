@@ -2,12 +2,10 @@ package com.ys.freeform.server.ui
 
 import android.annotation.SuppressLint
 import android.util.Log
-import android.view.Display
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import com.ys.freeform.server.YSFreeformServiceHolder
-import com.ys.freeform.server.SystemServiceHolder
 import kotlin.math.roundToInt
 
 private const val TOUCH_TAG = "YS-Freeform/TouchListener"
@@ -50,24 +48,12 @@ class CloseClickListener(private val window: FreeformWindow) : View.OnClickListe
 }
 
 /**
- * Moves the task to the main display; the task stack listener then tears down this window.
+ * Expands the window to fullscreen with a short animation; the task stack listener then tears
+ * down this window once the app is back on the main display.
  */
 class MaximizeClickListener(private val window: FreeformWindow) : View.OnClickListener {
     override fun onClick(v: View) {
-        if (null != window.freeformTaskStackListener) {
-            val taskId = window.freeformTaskStackListener!!.taskId
-            if (taskId == -1) {
-                Log.e(TOUCH_TAG, "taskId is -1, cannot maximize")
-                return
-            }
-            window.postOnWorkerHandler {
-                runCatching {
-                    SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(
-                        taskId, Display.DEFAULT_DISPLAY
-                    )
-                }.onFailure { Log.e(TOUCH_TAG, "moveRootTaskToDisplay failed: $it") }
-            }
-        }
+        window.maximizeToFullscreen()
     }
 }
 

@@ -77,6 +77,8 @@ class FreeformWindow(
     private var safeAreaUpdatePending = false
     /** Full-screen copy of the app that shrinks into this window after a task is moved here. */
     private var entryOverlay: EntryAnimationOverlay? = null
+    /** Copy of this window that grows to fullscreen before the task returns to the main display. */
+    private var exitOverlay: ExitAnimationOverlay? = null
     /** True once the task move has been issued, so early surface frames do not start the morph. */
     @Volatile
     private var entryAnimationArmed = false
@@ -1228,6 +1230,82 @@ class FreeformWindow(
         }
     }
 
+    /** Hide the floating frame while its expanding copy covers the screen during maximize. */
+    internal fun hideFrameForMaximize() {
+        if (!::freeformLayout.isInitialized) return
+        freeformLayout.alpha = 0f
+    }
+
+    /** Put the floating frame back if the maximize animation was abandoned. */
+    internal fun restoreFrameAfterMaximize() {
+        if (!::freeformLayout.isInitialized) return
+        freeformLayout.alpha = 1f
+    }
+
+    /**
+     * Grow the floating window to fullscreen, then move its task back to the main display. The
+     * task move happens only once the copy covers the whole screen, so the app never flashes at
+     * its floating size on the way out.
+     */
+    fun maximizeToFullscreen() {
+        val taskId = freeformTaskStackListener?.taskId ?: -1
+        if (taskId == -1) {
+            Log.e(TAG, "taskId is -1, cannot maximize")
+            return
+        }
+        if (exitOverlay != null) return
+        if (!::freeformView.isInitialized || freeformView.width <= 0 || freeformView.height <= 0) {
+            moveTaskToMainDisplay(taskId)
+            return
+        }
+        val bitmap = runCatching { freeformView.bitmap }.getOrNull()
+        if (bitmap == null) {
+            Log.w(TAG, "no content snapshot; maximizing without the grow animation")
+            moveTaskToMainDisplay(taskId)
+            return
+        }
+        val location = IntArray(2)
+        freeformView.getLocationOnScreen(location)
+        val overlay = FreeformExitAnimation.showOverlay(
+            this,
+            bitmap,
+            location[0],
+            location[1],
+            freeformView.width,
+            freeformView.height
+        ) { moveTaskToMainDisplay(taskId) }
+        if (overlay == null) {
+            moveTaskToMainDisplay(taskId)
+            return
+        }
+        exitOverlay = overlay
+        if (!overlay.start()) {
+            overlay.cancel()
+            exitOverlay = null
+            moveTaskToMainDisplay(taskId)
+        }
+    }
+
+    private fun moveTaskToMainDisplay(taskId: Int) {
+        postOnWorkerHandler {
+            runCatching {
+                SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(
+                    taskId, Display.DEFAULT_DISPLAY
+                )
+            }.onSuccess {
+                // Let the app paint its fullscreen frame before fading the copy away.
+                postOnHandler { exitOverlay?.reveal() }
+            }.onFailure { error ->
+                Log.e(TAG, "moveRootTaskToDisplay failed", error)
+                postOnHandler {
+                    exitOverlay?.cancel()
+                    exitOverlay = null
+                    if (::freeformLayout.isInitialized) freeformLayout.alpha = 1f
+                }
+            }
+        }
+    }
+
     fun close() {
         dlog(TAG, "close()")
         // Remove the task and tear the window down together. The worker thread is required for
@@ -1252,6 +1330,11 @@ class FreeformWindow(
             runCatching {
                 entryOverlay?.cancel()
                 entryOverlay = null
+                val exit = exitOverlay
+                if (exit != null && !exit.isFinishing) {
+                    exit.cancel()
+                    exitOverlay = null
+                }
                 windowManager.removeViewImmediate(freeformLayout)
                 dlog(TAG, "removeView success")
             }.onFailure { exception ->
@@ -1327,6 +1410,11 @@ class FreeformWindow(
         handler.post {
             entryOverlay?.cancel()
             entryOverlay = null
+            val exit = exitOverlay
+            if (exit != null && !exit.isFinishing) {
+                exit.cancel()
+                exitOverlay = null
+            }
         }
         runCatching { FreeformWindowManager.removeWindow(this) }
             .onFailure { Log.e(TAG, "removeWindow failed", it) }
