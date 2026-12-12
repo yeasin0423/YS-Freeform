@@ -182,8 +182,9 @@ class FreeformWindow(
         // keep them usable on touch screens.
         private const val MIN_CONTROL_SCALE = 0.55f
         // If the moved app never produces a frame (for example it is stuck), do not leave the
-        // fullscreen entry copy covering the screen forever.
-        private const val ENTRY_ANIMATION_TIMEOUT_MS = 900L
+        // fullscreen entry copy covering the screen forever. This is only a safety net: the morph
+        // itself starts on the first real frame and runs for FreeformEntryAnimation.DURATION_MS.
+        private const val ENTRY_ANIMATION_TIMEOUT_MS = 2500L
         // Minimum time between issuing the task move and shrinking the entry copy, so the first
         // (often empty) frame of the reflowed app is not what the animation shows.
         private const val ENTRY_MIN_FRAME_DELAY_MS = 90L

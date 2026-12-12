@@ -1,5 +1,8 @@
 package com.ys.freeform.server.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.PixelFormat
@@ -36,6 +39,7 @@ class EntryAnimationOverlay internal constructor(
 ) {
     private var started = false
     private var released = false
+    private var animator: ValueAnimator? = null
 
     /** Idempotent: call it on every rendered frame until the window has a size to animate to. */
     fun start(): Boolean {
@@ -66,23 +70,35 @@ class EntryAnimationOverlay internal constructor(
         val screenCenterY = screenHeight / 2f
         image.pivotX = screenCenterX
         image.pivotY = screenCenterY
-        image.animate()
-            .scaleX(scale)
-            .scaleY(scale)
-            .translationX(frameCenterX - screenCenterX)
-            .translationY(frameCenterY - screenCenterY)
-            .alpha(0f)
-            .setDuration(DURATION_MS)
+        val endTranslationX = frameCenterX - screenCenterX
+        val endTranslationY = frameCenterY - screenCenterY
+
+        // One animator drives scale and alpha so the copy stays opaque for most of the morph:
+        // fading early would show the still-small window through it before the app has reflowed.
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = DURATION_MS
             // A gentler curve than the old 1.6 so the longer duration is spread across the whole
             // morph instead of finishing most of the shrink in the first few frames.
-            .setInterpolator(DecelerateInterpolator(1.2f))
-            .withEndAction { remove() }
-            .start()
+            interpolator = DecelerateInterpolator(1.2f)
+            addUpdateListener { valueAnimator ->
+                val fraction = valueAnimator.animatedValue as Float
+                image.scaleX = 1f + (scale - 1f) * fraction
+                image.scaleY = 1f + (scale - 1f) * fraction
+                image.translationX = endTranslationX * fraction
+                image.translationY = endTranslationY * fraction
+                image.alpha = if (fraction <= ALPHA_HOLD_FRACTION) 1f
+                    else 1f - (fraction - ALPHA_HOLD_FRACTION) / (1f - ALPHA_HOLD_FRACTION)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) = remove()
+            })
+            start()
+        }
         return true
     }
 
     fun cancel() {
-        runCatching { image.animate().cancel() }
+        runCatching { animator?.cancel() }
         remove()
     }
 
@@ -99,7 +115,10 @@ class EntryAnimationOverlay internal constructor(
         // Long enough to read as the app shrinking instead of a cut. The window reveal and the
         // first rendered frame are intentionally separated: the snapshot starts moving only once
         // the floating window has real content, so this is the full visible morph time.
-        const val DURATION_MS = 560L
+        const val DURATION_MS = 900L
+        // Keep the copy opaque while it is still larger than the frame; fading it only in the
+        // last quarter avoids showing the small window through it mid-morph.
+        const val ALPHA_HOLD_FRACTION = 0.72f
     }
 }
 
