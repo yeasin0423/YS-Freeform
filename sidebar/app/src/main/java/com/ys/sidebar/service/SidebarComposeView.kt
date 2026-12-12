@@ -59,6 +59,21 @@ fun SidebarComposeView(
                         }
                 )
             }
+            item {
+                // Keep the settings entry near the top: the app list scrolls, and the previous
+                // pencil at the very bottom was easy to miss.
+                Icon(
+                    painter = painterResource(R.drawable.settings_24px),
+                    contentDescription = stringResource(R.string.sidebar_settings_description),
+                    modifier = Modifier
+                        .size(50.dp)
+                        .padding(10.dp)
+                        .clickable {
+                            viewModel.openSidebarSettings()
+                            closeSidebar()
+                        }
+                )
+            }
             itemsIndexed(sidebarAppList) { index, appInfo ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // separate the pinned apps from the suggested ones
@@ -82,19 +97,6 @@ fun SidebarComposeView(
                             }
                     )
                 }
-            }
-            item {
-                Icon(
-                    painter = painterResource(R.drawable.edit_24px),
-                    contentDescription = stringResource(R.string.sidebar_settings_description),
-                    modifier = Modifier
-                        .size(50.dp)
-                        .padding(10.dp)
-                        .clickable {
-                            viewModel.openSidebarSettings()
-                            closeSidebar()
-                        }
-                )
             }
         }
     }
