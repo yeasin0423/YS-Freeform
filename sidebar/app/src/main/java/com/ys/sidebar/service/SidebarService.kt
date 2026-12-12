@@ -8,24 +8,31 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.IBinder
 import android.os.Process
 import android.os.ServiceManager
 import android.os.UserHandle
+import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
 import android.widget.Toast
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import com.android.internal.policy.SystemBarUtils
 import com.ys.sidebar.R
 import com.ys.sidebar.app.SidebarApplication
+import com.ys.sidebar.ui.sidebar.FreeformSettings
 import com.ys.sidebar.utils.Logger
 import com.ys.sidebar.utils.SidebarOverlay
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeListener,
     GestureListener.Callback {
@@ -43,12 +50,25 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var sidelinePositionY = 0
     private var screenWidth = 0
     private var screenHeight = 0
+    private var pillThicknessPx = 0
+    private var pillHeightPx = 0
+    private var sidelineWindowWidth = 0
+    private var sidelineWindowHeight = 0
     private val layoutParams = LayoutParams()
     private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * The handle size lives in Settings.Global so the settings page can change it while this
+     * service keeps running. Rebuild the overlay geometry whenever either key changes.
+     */
+    private val pillSettingsObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            handler.post { updatePillGeometry() }
+        }
+    }
     private val sideLineView by lazy {
         val gestureManager = MGestureManager(this@SidebarService, GestureListener(this@SidebarService))
         View(this).apply {
-            background = AppCompatResources.getDrawable(this@SidebarService, R.drawable.ic_line)
             setOnTouchListener { _, event ->
                 gestureManager.onTouchEvent(event)
                 true
@@ -73,19 +93,25 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val isPortrait: Boolean
         get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    private val offset: Int
-        get() = if (isPortrait) OFFSET_PORTRAIT else OFFSET_LANDSCAPE
+    private val sidelineX: Int
+        // Window gravity is CENTER, so x is measured from the middle of the screen. Anchor the
+        // drawn pill (not the wider touch window) a fixed distance from the edge, so a thicker
+        // handle grows inward instead of being clipped off screen.
+        get() = sidelinePositionX * (
+                screenWidth / 2 - PILL_EDGE_MARGIN - pillThicknessPx / 2
+                )
 
     companion object {
         private const val TAG = "SidebarService"
-        // The window is only a little wider than the drawn pill. A wider window used to swallow
-        // taps near the screen edge, which made dialogs (such as the package installer) ignore
-        // their right-hand buttons; the transparent margin is now a few pixels at most.
-        private const val SIDELINE_WIDTH = 32
-        private const val SIDELINE_HEIGHT = 260
-        //侧边条屏幕边缘偏移量
-        private const val OFFSET_PORTRAIT = 20
-        private const val OFFSET_LANDSCAPE = 0
+        // The touch window stays a little larger than the drawn handle so it is easy to grab,
+        // but no wider than the old 32px band: a wider window used to swallow taps near the
+        // screen edge, which made dialogs (such as the package installer) ignore their
+        // right-hand buttons.
+        private const val SIDELINE_MIN_WIDTH = 32
+        private const val SIDELINE_TOUCH_INSET = 9
+        // Distance between the drawn handle and the screen edge. The old fixed 14x224px pill
+        // had its outer edge 13px in from the side of the screen.
+        private const val PILL_EDGE_MARGIN = 13
 
         //是否展示侧边条
         const val SIDELINE = "sideline"
@@ -125,7 +151,19 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         isShowingSidebar = false
         showSideline = sharedPrefs.getBoolean(SIDELINE, false)
-        logger.d("screenWidth=$screenWidth screenHeight=$screenHeight showSideline=$showSideline")
+        contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(FreeformSettings.KEY_PILL_HEIGHT_DP),
+            false,
+            pillSettingsObserver
+        )
+        contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(FreeformSettings.KEY_PILL_THICKNESS_DP),
+            false,
+            pillSettingsObserver
+        )
+        updatePillGeometry()
+        logger.d("screenWidth=$screenWidth screenHeight=$screenHeight showSideline=$showSideline" +
+                " pill=${pillThicknessPx}x$pillHeightPx window=${sidelineWindowWidth}x$sidelineWindowHeight")
         if (showSideline) showView()
         return START_STICKY
     }
@@ -133,11 +171,15 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     override fun onConfigurationChanged(newConfig: Configuration) {
         val newWidth = resources.displayMetrics.widthPixels
         val newHeight = resources.displayMetrics.heightPixels
-        if (newWidth == screenWidth && newHeight == screenHeight) {
-            return
-        }
+        val sizeChanged = newWidth != screenWidth || newHeight != screenHeight
         screenWidth = newWidth
         screenHeight = newHeight
+        // A UI-mode change (night colors) arrives here too, so rebuild the handle even when the
+        // display size did not change.
+        updatePillGeometry()
+        if (!sizeChanged) {
+            return
+        }
         logger.d("onConfigChanged: screenWidth=$screenWidth height=$screenHeight" +
                 " isShowingSideline=$isShowingSideline isShowingSidebar=$isShowingSidebar")
 
@@ -153,6 +195,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         super.onDestroy()
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
+        contentResolver.unregisterContentObserver(pillSettingsObserver)
         runCatching {
             iActivityManager?.unregisterUserSwitchObserver(userSwitchObserver)
         }.onFailure {
@@ -197,7 +240,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         logger.d("moveSideline xChanged=$xChanged yChanged=$yChanged x=$touchX y=$touchY")
         sidelinePositionX = if (touchX > screenWidth / 2) 1 else -1
         layoutParams.apply {
-            x = sidelinePositionX * (screenWidth / 2 - offset)
+            x = sidelineX
             y = layoutParams.y + yChanged
         }
         updateViewLayout()
@@ -229,8 +272,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             0
         }
         val newY = y.coerceIn(
-            -(screenHeight / 2 - sbHeight - SIDELINE_HEIGHT / 2),
-            screenHeight / 2 - navbarHeight - SIDELINE_HEIGHT / 2
+            -(screenHeight / 2 - sbHeight - sidelineWindowHeight / 2),
+            screenHeight / 2 - navbarHeight - sidelineWindowHeight / 2
         )
         logger.d("constrainY: $y -> $newY")
         return newY
@@ -247,6 +290,46 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         })
 
     /**
+     * Read the handle size from the shared settings and rebuild the overlay around it. The touch
+     * window keeps a small transparent margin, while the drawn pill is exactly the configured
+     * thickness and length.
+     */
+    private fun updatePillGeometry() {
+        val settings = FreeformSettings.read(contentResolver)
+        pillThicknessPx = dpToPx(settings.pillThicknessDp).coerceAtLeast(1)
+        pillHeightPx = dpToPx(settings.pillHeightDp).coerceAtLeast(1)
+        sidelineWindowWidth =
+            max(SIDELINE_MIN_WIDTH, pillThicknessPx + SIDELINE_TOUCH_INSET * 2)
+        sidelineWindowHeight = pillHeightPx + SIDELINE_TOUCH_INSET * 2
+
+        val horizontalInset = (sidelineWindowWidth - pillThicknessPx) / 2
+        val verticalInset = (sidelineWindowHeight - pillHeightPx) / 2
+        val pill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = pillThicknessPx / 2f
+            setColor(ContextCompat.getColor(this@SidebarService, R.color.sidebar_pill))
+        }
+        sideLineView.background =
+            InsetDrawable(pill, horizontalInset, verticalInset, horizontalInset, verticalInset)
+        sideLineView.setSystemGestureExclusionRects(
+            listOf(Rect(0, 0, sidelineWindowWidth, sidelineWindowHeight))
+        )
+
+        layoutParams.width = sidelineWindowWidth
+        layoutParams.height = sidelineWindowHeight
+        if (isShowingSideline) {
+            if (isShowingSidebar) {
+                // The sidebar panel is open, so the handle is parked off screen at its old width.
+                sideLineView.translationX = sidelinePositionX * sidelineWindowWidth.toFloat()
+            }
+            updateSidelinePosition()
+        }
+    }
+
+    private fun dpToPx(dp: Int): Int =
+        (dp * resources.displayMetrics.density).roundToInt()
+
+    /**
      * 启动侧边条
      */
     @SuppressLint("ClickableViewAccessibility")
@@ -259,8 +342,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
-            width = SIDELINE_WIDTH
-            height = SIDELINE_HEIGHT
+            width = sidelineWindowWidth
+            height = sidelineWindowHeight
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or
                     LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -270,7 +353,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         sideLineView.setSystemGestureExclusionRects(
-            listOf(Rect(0, 0, SIDELINE_WIDTH, SIDELINE_HEIGHT))
+            listOf(Rect(0, 0, sidelineWindowWidth, sidelineWindowHeight))
         )
 
         updateSidelinePosition()
@@ -298,7 +381,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 sharedPrefs.getInt(SIDELINE_POSITION_Y_LANDSCAPE, -screenHeight / 6)
 
         layoutParams.apply {
-            x = sidelinePositionX * (screenWidth / 2 - offset)
+            x = sidelineX
             y = constrainY(sidelinePositionY)
             logger.d("updateSidelinePosition: ($x,$y)")
 
@@ -349,7 +432,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun animateHideSideline() {
         logger.d("animateHideSideline")
-        sideLineView.animate().translationX(sidelinePositionX * 1.0f * SIDELINE_WIDTH).setDuration(300).start()
+        sideLineView.animate().translationX(sidelinePositionX * 1.0f * sidelineWindowWidth).setDuration(300).start()
     }
 
     private fun animateShowSideline() {

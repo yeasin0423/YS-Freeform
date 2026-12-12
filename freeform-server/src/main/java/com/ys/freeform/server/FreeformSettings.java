@@ -21,6 +21,8 @@ public final class FreeformSettings {
     public static final String KEY_GESTURE_DURATION_MS = "ys_freeform_gesture_duration_ms";
     public static final String KEY_WINDOW_WIDTH_PERCENT = "ys_freeform_window_width_percent";
     public static final String KEY_WINDOW_HEIGHT_PERCENT = "ys_freeform_window_height_percent";
+    public static final String KEY_PILL_HEIGHT_DP = "ys_freeform_pill_height_dp";
+    public static final String KEY_PILL_THICKNESS_DP = "ys_freeform_pill_thickness_dp";
 
     public static final boolean DEFAULT_GESTURE_ENABLED = true;
     public static final int DEFAULT_GESTURE_POINTERS = 3;
@@ -28,6 +30,10 @@ public final class FreeformSettings {
     public static final int DEFAULT_GESTURE_DURATION_MS = 700;
     public static final int DEFAULT_WINDOW_WIDTH_PERCENT = 60;
     public static final int DEFAULT_WINDOW_HEIGHT_PERCENT = 53;
+    // The visible sidebar handle, not the touch window around it. These defaults reproduce the
+    // previous fixed 14x224 pixel pill on the target display.
+    public static final int DEFAULT_PILL_HEIGHT_DP = 75;
+    public static final int DEFAULT_PILL_THICKNESS_DP = 5;
 
     // Ranges are clamped in both directions so a bad Settings value cannot make the window
     // unusable or the gesture impossible to trigger.
@@ -39,6 +45,10 @@ public final class FreeformSettings {
     public static final int MAX_DURATION_MS = 2000;
     public static final int MIN_WINDOW_PERCENT = 20;
     public static final int MAX_WINDOW_PERCENT = 100;
+    public static final int MIN_PILL_HEIGHT_DP = 40;
+    public static final int MAX_PILL_HEIGHT_DP = 200;
+    public static final int MIN_PILL_THICKNESS_DP = 3;
+    public static final int MAX_PILL_THICKNESS_DP = 16;
 
     private FreeformSettings() {}
 
@@ -79,6 +89,16 @@ public final class FreeformSettings {
     public static int windowHeightPercent(Context context) {
         return clamp(getInt(context, KEY_WINDOW_HEIGHT_PERCENT, DEFAULT_WINDOW_HEIGHT_PERCENT),
                 MIN_WINDOW_PERCENT, MAX_WINDOW_PERCENT);
+    }
+
+    public static int pillHeightDp(Context context) {
+        return clamp(getInt(context, KEY_PILL_HEIGHT_DP, DEFAULT_PILL_HEIGHT_DP),
+                MIN_PILL_HEIGHT_DP, MAX_PILL_HEIGHT_DP);
+    }
+
+    public static int pillThicknessDp(Context context) {
+        return clamp(getInt(context, KEY_PILL_THICKNESS_DP, DEFAULT_PILL_THICKNESS_DP),
+                MIN_PILL_THICKNESS_DP, MAX_PILL_THICKNESS_DP);
     }
 
     private static int clamp(int value, int min, int max) {

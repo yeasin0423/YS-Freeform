@@ -20,6 +20,8 @@ data class FreeformSettings(
     val gestureDurationMs: Int = DEFAULT_GESTURE_DURATION_MS,
     val windowWidthPercent: Int = DEFAULT_WINDOW_WIDTH_PERCENT,
     val windowHeightPercent: Int = DEFAULT_WINDOW_HEIGHT_PERCENT,
+    val pillHeightDp: Int = DEFAULT_PILL_HEIGHT_DP,
+    val pillThicknessDp: Int = DEFAULT_PILL_THICKNESS_DP,
 ) {
     companion object {
         private const val TAG = "YS-Sidebar/FreeformSettings"
@@ -30,6 +32,8 @@ data class FreeformSettings(
         const val KEY_GESTURE_DURATION_MS = "ys_freeform_gesture_duration_ms"
         const val KEY_WINDOW_WIDTH_PERCENT = "ys_freeform_window_width_percent"
         const val KEY_WINDOW_HEIGHT_PERCENT = "ys_freeform_window_height_percent"
+        const val KEY_PILL_HEIGHT_DP = "ys_freeform_pill_height_dp"
+        const val KEY_PILL_THICKNESS_DP = "ys_freeform_pill_thickness_dp"
 
         const val DEFAULT_GESTURE_ENABLED = true
         const val DEFAULT_GESTURE_POINTERS = 3
@@ -37,6 +41,8 @@ data class FreeformSettings(
         const val DEFAULT_GESTURE_DURATION_MS = 700
         const val DEFAULT_WINDOW_WIDTH_PERCENT = 60
         const val DEFAULT_WINDOW_HEIGHT_PERCENT = 53
+        const val DEFAULT_PILL_HEIGHT_DP = 75
+        const val DEFAULT_PILL_THICKNESS_DP = 5
 
         /** Range the server clamps the same values to, so the page never shows an unusable value. */
         val POINTER_RANGE = 2..4
@@ -44,6 +50,8 @@ data class FreeformSettings(
         val DURATION_RANGE = 200..2000
         val WIDTH_RANGE = 30..100
         val HEIGHT_RANGE = 20..95
+        val PILL_HEIGHT_RANGE = 40..200
+        val PILL_THICKNESS_RANGE = 3..16
 
         fun read(resolver: ContentResolver): FreeformSettings = FreeformSettings(
             gestureEnabled = getInt(
@@ -64,6 +72,12 @@ data class FreeformSettings(
             windowHeightPercent = getInt(
                 resolver, KEY_WINDOW_HEIGHT_PERCENT, DEFAULT_WINDOW_HEIGHT_PERCENT
             ).coerceIn(HEIGHT_RANGE),
+            pillHeightDp = getInt(
+                resolver, KEY_PILL_HEIGHT_DP, DEFAULT_PILL_HEIGHT_DP
+            ).coerceIn(PILL_HEIGHT_RANGE),
+            pillThicknessDp = getInt(
+                resolver, KEY_PILL_THICKNESS_DP, DEFAULT_PILL_THICKNESS_DP
+            ).coerceIn(PILL_THICKNESS_RANGE),
         )
 
         fun write(resolver: ContentResolver, settings: FreeformSettings) {
@@ -90,6 +104,14 @@ data class FreeformSettings(
                 Settings.Global.putInt(
                     resolver, KEY_WINDOW_HEIGHT_PERCENT,
                     settings.windowHeightPercent.coerceIn(HEIGHT_RANGE)
+                )
+                Settings.Global.putInt(
+                    resolver, KEY_PILL_HEIGHT_DP,
+                    settings.pillHeightDp.coerceIn(PILL_HEIGHT_RANGE)
+                )
+                Settings.Global.putInt(
+                    resolver, KEY_PILL_THICKNESS_DP,
+                    settings.pillThicknessDp.coerceIn(PILL_THICKNESS_RANGE)
                 )
             }.onFailure {
                 Log.e(TAG, "could not persist freeform settings", it)

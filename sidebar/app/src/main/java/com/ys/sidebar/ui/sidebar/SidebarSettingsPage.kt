@@ -187,6 +187,44 @@ fun SidebarSettingsPage(
             }
 
             item {
+                SettingsSectionHeader(stringResource(R.string.freeform_pill))
+            }
+            item {
+                SettingSlider(
+                    title = stringResource(R.string.freeform_pill_height),
+                    valueText = stringResource(
+                        R.string.freeform_dp_value, settings.pillHeightDp
+                    ),
+                    value = settings.pillHeightDp.toFloat(),
+                    valueRange = FreeformSettings.PILL_HEIGHT_RANGE.toFloatRange(5f),
+                    steps = FreeformSettings.PILL_HEIGHT_RANGE.stepCount(5f),
+                    enabled = canEdit,
+                    onValueChange = { height ->
+                        viewModel.updateFreeformSettings {
+                            it.copy(pillHeightDp = height)
+                        }
+                    }
+                )
+            }
+            item {
+                SettingSlider(
+                    title = stringResource(R.string.freeform_pill_thickness),
+                    valueText = stringResource(
+                        R.string.freeform_dp_value, settings.pillThicknessDp
+                    ),
+                    value = settings.pillThicknessDp.toFloat(),
+                    valueRange = FreeformSettings.PILL_THICKNESS_RANGE.toFloatRange(1f),
+                    steps = FreeformSettings.PILL_THICKNESS_RANGE.stepCount(1f),
+                    enabled = canEdit,
+                    onValueChange = { thickness ->
+                        viewModel.updateFreeformSettings {
+                            it.copy(pillThicknessDp = thickness)
+                        }
+                    }
+                )
+            }
+
+            item {
                 SettingsSectionHeader(stringResource(R.string.freeform_gesture))
             }
             item {

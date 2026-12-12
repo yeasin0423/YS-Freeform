@@ -1,0 +1,5 @@
+<resources>
+    <!-- The sidebar handle is drawn by the service, so it needs a plain color that both UI modes
+         can override; the Compose theme colors are not available to a 1dp overlay. -->
+    <color name="sidebar_pill">#bfbfbf</color>
+</resources>

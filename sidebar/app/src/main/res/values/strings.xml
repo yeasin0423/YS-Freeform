@@ -18,6 +18,9 @@
     <string name="freeform_window_width">Width</string>
     <string name="freeform_window_height">Height</string>
     <string name="freeform_percent_value">%1$d%%</string>
+    <string name="freeform_pill">Sidebar handle</string>
+    <string name="freeform_pill_height">Handle length</string>
+    <string name="freeform_pill_thickness">Handle thickness</string>
     <string name="freeform_gesture">Three-finger swipe up</string>
     <string name="freeform_gesture_enabled">Move apps into freeform</string>
     <string name="freeform_gesture_enabled_summary">Swipe up with three fingers while using an app to open it in a floating window</string>
