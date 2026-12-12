@@ -1,5 +1,8 @@
 package com.ys.freeform.server.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
@@ -21,6 +24,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.android.server.LocalServices
@@ -87,6 +91,10 @@ class FreeformWindow(
     /** Size of the first real frame; used to wait until a late relayout has stopped changing it. */
     private var entryAnimationFrameWidth = 0
     private var entryAnimationFrameHeight = 0
+    /** Animates the window's own bounds for the minimize and iconify transitions. */
+    private var windowMorphAnimator: ValueAnimator? = null
+    private var windowMorphEndAction: (() -> Unit)? = null
+    private var windowMorphCancelled = false
     private val entryAnimationTimeout = Runnable {
         entryOverlay?.cancel()
         entryOverlay = null
@@ -128,6 +136,8 @@ class FreeformWindow(
             dlog(TAG, "onRotationChanged($rotation)")
             handler.post {
                 runCatching {
+                    // A rotation invalidates both ends of a minimize/restore transition.
+                    cancelWindowMorph(finish = true)
                     defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                     defaultDisplayHeight = context.resources.displayMetrics.heightPixels
                     // The freeform window rotates with the device. Resize the virtual display to
@@ -195,6 +205,10 @@ class FreeformWindow(
         private const val ENTRY_MIN_FRAME_DELAY_MS = 90L
         // How long the window must keep the same size before the entry morph may start.
         private const val ENTRY_SETTLE_CHECK_MS = 90L
+        // The window itself animates for these transitions, so the live app content and the
+        // controls move with it instead of being replaced by a still snapshot.
+        private const val HANG_UP_ANIMATION_MS = 300L
+        private const val ICONIFY_ANIMATION_MS = 320L
     }
 
     init {
@@ -896,68 +910,223 @@ class FreeformWindow(
         else freeformConfig.portraitIconPosition
 
     /**
+     * Animate the floating window's own bounds. Re-applying the window layout every frame keeps
+     * the live app texture and the controls attached, so minimize, iconify and restore read as the
+     * window shrinking or growing instead of a cut. The final state is applied by [onEnd] and is
+     * also reached directly if a rotation or a new action cancels the animator.
+     */
+    private fun animateWindowMorph(
+        startWidth: Int,
+        startHeight: Int,
+        endWidth: Int,
+        endHeight: Int,
+        startX: Int,
+        startY: Int,
+        endX: Int,
+        endY: Int,
+        startControlsAlpha: Float,
+        endControlsAlpha: Float,
+        startContentAlpha: Float,
+        endContentAlpha: Float,
+        startIconAlpha: Float,
+        endIconAlpha: Float,
+        duration: Long,
+        onEnd: () -> Unit,
+    ) {
+        cancelWindowMorph(finish = false)
+        windowMorphCancelled = false
+        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+            width = startWidth
+            height = startHeight
+        }
+        freeformRootView.requestLayout()
+        topControlsView.alpha = startControlsAlpha
+        bottomControlsView.alpha = startControlsAlpha
+        freeformView.alpha = startContentAlpha
+        iconView.alpha = startIconAlpha
+        windowParams.x = startX
+        windowParams.y = startY
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "window morph start failed", it) }
+
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = DecelerateInterpolator(1.4f)
+            addUpdateListener { valueAnimator ->
+                val fraction = valueAnimator.animatedValue as Float
+                freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+                    width = lerp(startWidth, endWidth, fraction)
+                    height = lerp(startHeight, endHeight, fraction)
+                }
+                freeformRootView.requestLayout()
+                val controlsAlpha = lerp(startControlsAlpha, endControlsAlpha, fraction)
+                topControlsView.alpha = controlsAlpha
+                bottomControlsView.alpha = controlsAlpha
+                freeformView.alpha = lerp(startContentAlpha, endContentAlpha, fraction)
+                iconView.alpha = lerp(startIconAlpha, endIconAlpha, fraction)
+                windowParams.x = lerp(startX, endX, fraction)
+                windowParams.y = lerp(startY, endY, fraction)
+                runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                    .onFailure { Log.e(TAG, "window morph update failed", it) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    windowMorphCancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (windowMorphCancelled || windowMorphAnimator !== animation) return
+                    windowMorphAnimator = null
+                    val action = windowMorphEndAction
+                    windowMorphEndAction = null
+                    action?.invoke()
+                }
+            })
+            start()
+        }
+        windowMorphAnimator = animator
+        windowMorphEndAction = onEnd
+    }
+
+    private fun lerp(start: Int, end: Int, fraction: Float): Int =
+        (start + (end - start) * fraction).roundToInt()
+
+    private fun lerp(start: Float, end: Float, fraction: Float): Float =
+        start + (end - start) * fraction
+
+    /** Stop the current transition. [finish] jumps to its final state instead of leaving it half-fit. */
+    private fun cancelWindowMorph(finish: Boolean) {
+        val animator = windowMorphAnimator ?: return
+        val action = windowMorphEndAction
+        windowMorphAnimator = null
+        windowMorphEndAction = null
+        windowMorphCancelled = true
+        animator.cancel()
+        windowMorphCancelled = false
+        if (finish) action?.invoke()
+    }
+
+    /**
      * Minimize the window to a live, scaled-down copy of itself, or restore it.
      * Called in system handler.
      */
     @SuppressLint("ClickableViewAccessibility")
     fun handleHangUp() {
         Log.i(TAG, "handleHangUp isHangUp=${freeformConfig.isHangUp}")
-        if (freeformConfig.isHangUp) {
-            // Remember where the miniature was left so it can be dropped back there next time.
-            freeformConfig.apply {
-                inHangUpX = windowParams.x
-                inHangUpY = windowParams.y
-            }
-            windowParams.apply {
-                val savedPosition = currentWindowPosition()
-                if (savedPosition.isSet) {
-                    x = savedPosition.x
-                    y = savedPosition.y
-                } else {
-                    // The window was minimized before a rotation, so no coordinate exists for
-                    // this orientation. Center it rather than restoring an off-screen position.
-                    x = 0
-                    y = 0
-                }
-                width = WindowManager.LayoutParams.WRAP_CONTENT
-                height = WindowManager.LayoutParams.WRAP_CONTENT
-                flags = flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-            }
+        if (windowMorphAnimator != null) return
+        if (freeformConfig.isHangUp) animateRestoreFromHangUp() else animateToHangUp()
+    }
+
+    private fun animateToHangUp() {
+        val startWidth = freeformConfig.width
+        val startHeight = freeformConfig.height
+        val startX = windowParams.x
+        val startY = windowParams.y
+        currentWindowPosition().apply {
+            x = startX
+            y = startY
+        }
+
+        updateHangUpSize()
+        val endWidth = freeformConfig.hangUpWidth
+        val endHeight = freeformConfig.hangUpHeight
+        val margin = MINIMIZED_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
+        val verticalMargin = MINIMIZED_VERTICAL_MARGIN_DP.dpToPx(context).roundToInt()
+        // Window gravity is CENTER, so (0, 0) is the middle of the screen: a positive x moves
+        // right and a negative y moves up.
+        val defaultX = defaultDisplayWidth / 2 - endWidth / 2 - margin
+        val defaultY = -(defaultDisplayHeight / 2 - endHeight / 2) +
+                statusBarHeight() + verticalMargin
+        val maxX = max(0, defaultDisplayWidth / 2 - endWidth / 2 - margin)
+        val maxY = max(defaultY, defaultDisplayHeight / 2 - endHeight / 2 - verticalMargin)
+        val minY = defaultY
+        val endX = (if (freeformConfig.inHangUpX != NO_HANG_UP_POSITION)
+            freeformConfig.inHangUpX else defaultX).coerceIn(-maxX, maxX)
+        val endY = (if (freeformConfig.inHangUpY != NO_HANG_UP_POSITION)
+            freeformConfig.inHangUpY else defaultY).coerceIn(minY, maxY)
+
+        freeformConfig.isHangUp = true
+        // Keep the controls in the layout while they fade: they frame the shrinking content and
+        // then disappear, instead of vanishing in the first frame.
+        topControlsView.visibility = View.VISIBLE
+        bottomControlsView.visibility = View.VISIBLE
+        minimizedCloseView.visibility = View.GONE
+        animateWindowMorph(
+            startWidth, startHeight, endWidth, endHeight,
+            startX, startY, endX, endY,
+            1f, 0f, 1f, 1f, 0f, 0f,
+            HANG_UP_ANIMATION_MS
+        ) {
+            topControlsView.visibility = View.GONE
+            topControlsView.alpha = 1f
+            bottomControlsView.visibility = View.GONE
+            bottomControlsView.alpha = 1f
+            freeformConfig.inHangUpX = endX
+            freeformConfig.inHangUpY = endY
+            toHangUp()
+            installHangUpTouchListener()
+        }
+    }
+
+    private fun animateRestoreFromHangUp() {
+        // Remember where the miniature was left so it can be dropped back there next time.
+        freeformConfig.inHangUpX = windowParams.x
+        freeformConfig.inHangUpY = windowParams.y
+        val startWidth = freeformConfig.hangUpWidth
+        val startHeight = freeformConfig.hangUpHeight
+        val startX = windowParams.x
+        val startY = windowParams.y
+        val endWidth = freeformConfig.width
+        val endHeight = freeformConfig.height
+        val savedPosition = currentWindowPosition()
+        // The window was minimized before a rotation, so no coordinate exists for this
+        // orientation. Center it rather than restoring an off-screen position.
+        val endX = if (savedPosition.isSet) savedPosition.x else 0
+        val endY = if (savedPosition.isSet) savedPosition.y else 0
+
+        freeformConfig.isHangUp = false
+        windowParams.flags =
+            windowParams.flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        topControlsView.visibility = View.VISIBLE
+        bottomControlsView.visibility = View.VISIBLE
+        minimizedCloseView.visibility = View.GONE
+        applyControlScale()
+        freeformView.setOnTouchListener(this)
+        animateWindowMorph(
+            startWidth, startHeight, endWidth, endHeight,
+            startX, startY, endX, endY,
+            0f, 1f, 1f, 1f, 0f, 0f,
+            HANG_UP_ANIMATION_MS
+        ) {
+            topControlsView.alpha = 1f
+            bottomControlsView.alpha = 1f
             freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-                width = freeformConfig.width
-                height = freeformConfig.height
+                width = endWidth
+                height = endHeight
             }
             freeformRootView.requestLayout()
-            topControlsView.visibility = View.VISIBLE
-            bottomControlsView.visibility = View.VISIBLE
-            minimizedCloseView.visibility = View.GONE
-            freeformConfig.isHangUp = false
-            applyControlScale()
-            freeformView.setOnTouchListener(this)
-            Log.i(TAG, "restore: ${freeformConfig.width}x${freeformConfig.height} at (${windowParams.x},${windowParams.y})")
+            windowParams.x = endX
+            windowParams.y = endY
+            freeformView.setOnTouchListener(this@FreeformWindow)
+            Log.i(TAG, "restore: ${endWidth}x$endHeight at ($endX,$endY)")
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
                 .onFailure { Log.e(TAG, "restore from minimized failed", it) }
             // A rotation may have happened while minimized, so make sure the restored window is
             // still reachable on the current screen.
             makeSureFreeformInScreen()
             scheduleSafeAreaUpdate()
-        } else {
-            currentWindowPosition().apply {
-                x = windowParams.x
-                y = windowParams.y
-            }
-            topControlsView.visibility = View.GONE
-            bottomControlsView.visibility = View.GONE
-            freeformConfig.isHangUp = true
-            toHangUp()
-            val gestureDetector = GestureDetector(context, hangUpGestureListener)
-            freeformView.setOnTouchListener { _, event ->
-                runCatching {
-                    gestureDetector.onTouchEvent(event)
-                    if (event.action == MotionEvent.ACTION_UP) makeSureFreeformInScreen()
-                }.onFailure { Log.e(TAG, "minimized gesture failed", it) }
-                true
-            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installHangUpTouchListener() {
+        val gestureDetector = GestureDetector(context, hangUpGestureListener)
+        freeformView.setOnTouchListener { _, event ->
+            runCatching {
+                gestureDetector.onTouchEvent(event)
+                if (event.action == MotionEvent.ACTION_UP) makeSureFreeformInScreen()
+            }.onFailure { Log.e(TAG, "minimized gesture failed", it) }
+            true
         }
     }
 
@@ -1038,94 +1207,124 @@ class FreeformWindow(
      */
     fun handleIconify() {
         if (freeformConfig.isHangUp) return
+        if (windowMorphAnimator != null) return
         if (freeformConfig.isIconified) {
-            restoreFromIcon()
+            animateRestoreFromIcon()
             return
         }
+        val startWidth = freeformConfig.width
+        val startHeight = freeformConfig.height
+        val startX = windowParams.x
+        val startY = windowParams.y
         currentIconRestorePosition().apply {
-            x = windowParams.x
-            y = windowParams.y
+            x = startX
+            y = startY
         }
-        freeformConfig.isIconified = true
-        topControlsView.visibility = View.GONE
-        bottomControlsView.visibility = View.GONE
-        minimizedCloseView.visibility = View.GONE
-        // Keep the TextureView attached and its surface alive: hiding it would release the
-        // SurfaceTexture that backs the virtual display, and restoring would show a black window.
-        freeformView.alpha = 0f
-        iconView.visibility = View.VISIBLE
-        // The icon must not sit on the dark rounded content frame.
-        freeformRootView.background = null
-        freeformRootView.clipToOutline = false
         val size = iconifiedSize()
-        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = size
-            height = size
-        }
-        freeformRootView.requestLayout()
         val margin = ICON_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
         val defaultX = defaultDisplayWidth / 2 - size / 2 - margin
         val defaultY = -(defaultDisplayHeight / 2 - size / 2) + statusBarHeight() + margin
-        windowParams.apply {
-            width = WindowManager.LayoutParams.WRAP_CONTENT
-            height = WindowManager.LayoutParams.WRAP_CONTENT
-            x = if (freeformConfig.inIconX != NO_HANG_UP_POSITION) freeformConfig.inIconX
-                else defaultX
-            y = if (freeformConfig.inIconY != NO_HANG_UP_POSITION) freeformConfig.inIconY
-                else defaultY
-            flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        }
-        clampIconifiedPosition()
-        freeformConfig.apply {
-            inIconX = windowParams.x
-            inIconY = windowParams.y
-        }
-        Log.i(TAG, "iconify: ${size}x$size at (${windowParams.x},${windowParams.y})")
-        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-            .onFailure { Log.e(TAG, "iconify update failed", it) }
-    }
+        val maxX = max(0, defaultDisplayWidth / 2 - size / 2 - margin)
+        val maxY = max(defaultY, defaultDisplayHeight / 2 - size / 2 - margin)
+        val endX = (if (freeformConfig.inIconX != NO_HANG_UP_POSITION)
+            freeformConfig.inIconX else defaultX).coerceIn(-maxX, maxX)
+        val endY = (if (freeformConfig.inIconY != NO_HANG_UP_POSITION)
+            freeformConfig.inIconY else defaultY).coerceIn(defaultY, maxY)
 
-    /** Restore the full window from its floating app icon. Called in system handler. */
-    fun restoreFromIcon() {
-        freeformConfig.apply {
-            inIconX = windowParams.x
-            inIconY = windowParams.y
-            isIconified = false
-        }
-        iconView.visibility = View.GONE
-        freeformView.alpha = 1f
-        freeformRootView.background = contentBackground
-        freeformRootView.clipToOutline = true
-        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = freeformConfig.width
-            height = freeformConfig.height
-        }
-        freeformRootView.requestLayout()
+        freeformConfig.isIconified = true
+        // Keep the controls in the layout while they fade out with the shrinking content.
         topControlsView.visibility = View.VISIBLE
         bottomControlsView.visibility = View.VISIBLE
         minimizedCloseView.visibility = View.GONE
-        windowParams.apply {
-            width = WindowManager.LayoutParams.WRAP_CONTENT
-            height = WindowManager.LayoutParams.WRAP_CONTENT
-            val savedPosition = currentIconRestorePosition()
-            if (savedPosition.isSet) {
-                x = savedPosition.x
-                y = savedPosition.y
-            } else {
-                // Iconified before a rotation: no coordinate exists for this orientation.
-                x = 0
-                y = 0
+        // Keep the TextureView attached and its surface alive: hiding it would release the
+        // SurfaceTexture that backs the virtual display, and restoring would show a black window.
+        iconView.visibility = View.VISIBLE
+        iconView.alpha = 0f
+        // The icon must not sit on the dark rounded content frame.
+        freeformRootView.background = null
+        freeformRootView.clipToOutline = false
+        windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        animateWindowMorph(
+            startWidth, startHeight, size, size,
+            startX, startY, endX, endY,
+            1f, 0f, 1f, 0f, 0f, 1f,
+            ICONIFY_ANIMATION_MS
+        ) {
+            topControlsView.visibility = View.GONE
+            topControlsView.alpha = 1f
+            bottomControlsView.visibility = View.GONE
+            bottomControlsView.alpha = 1f
+            freeformView.alpha = 0f
+            iconView.alpha = 1f
+            freeformConfig.inIconX = endX
+            freeformConfig.inIconY = endY
+            freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+                width = size
+                height = size
             }
-            flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            freeformRootView.requestLayout()
+            windowParams.x = endX
+            windowParams.y = endY
+            clampIconifiedPosition()
+            freeformConfig.inIconX = windowParams.x
+            freeformConfig.inIconY = windowParams.y
+            Log.i(TAG, "iconify: ${size}x$size at (${windowParams.x},${windowParams.y})")
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "iconify update failed", it) }
         }
-        freeformView.setOnTouchListener(this)
-        Log.i(TAG, "restore icon: ${freeformConfig.width}x${freeformConfig.height} " +
-                "at (${windowParams.x},${windowParams.y})")
+    }
+
+    /** Restore the full window from its floating app icon. Called in system handler. */
+    private fun animateRestoreFromIcon() {
+        freeformConfig.inIconX = windowParams.x
+        freeformConfig.inIconY = windowParams.y
+        val startSize = iconifiedSize()
+        val startX = windowParams.x
+        val startY = windowParams.y
+        val endWidth = freeformConfig.width
+        val endHeight = freeformConfig.height
+        val savedPosition = currentIconRestorePosition()
+        // Iconified before a rotation: no coordinate exists for this orientation.
+        val endX = if (savedPosition.isSet) savedPosition.x else 0
+        val endY = if (savedPosition.isSet) savedPosition.y else 0
+
+        freeformConfig.isIconified = false
+        iconView.visibility = View.VISIBLE
+        iconView.alpha = 1f
+        freeformView.alpha = 0f
+        freeformRootView.background = contentBackground
+        freeformRootView.clipToOutline = true
+        topControlsView.visibility = View.VISIBLE
+        bottomControlsView.visibility = View.VISIBLE
+        minimizedCloseView.visibility = View.GONE
+        windowParams.flags =
+            windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         applyControlScale()
-        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-            .onFailure { Log.e(TAG, "restore from icon failed", it) }
-        makeSureFreeformInScreen()
-        scheduleSafeAreaUpdate()
+        freeformView.setOnTouchListener(this)
+        animateWindowMorph(
+            startSize, startSize, endWidth, endHeight,
+            startX, startY, endX, endY,
+            0f, 1f, 0f, 1f, 1f, 0f,
+            ICONIFY_ANIMATION_MS
+        ) {
+            iconView.visibility = View.GONE
+            iconView.alpha = 1f
+            freeformView.alpha = 1f
+            topControlsView.alpha = 1f
+            bottomControlsView.alpha = 1f
+            freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
+                width = endWidth
+                height = endHeight
+            }
+            freeformRootView.requestLayout()
+            windowParams.x = endX
+            windowParams.y = endY
+            Log.i(TAG, "restore icon: ${endWidth}x$endHeight at ($endX,$endY)")
+            runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+                .onFailure { Log.e(TAG, "restore from icon failed", it) }
+            makeSureFreeformInScreen()
+            scheduleSafeAreaUpdate()
+        }
     }
 
     /** Keep the floating app icon fully on screen after a drag or rotation. */
@@ -1281,6 +1480,9 @@ class FreeformWindow(
             Log.e(TAG, "taskId is -1, cannot maximize")
             return
         }
+        // The controls are still clickable while minimize/iconify animation runs, but maximizing
+        // from a half-shrunk window would grow the wrong bounds.
+        if (windowMorphAnimator != null) return
         if (exitOverlay != null) return
         if (!::freeformView.isInitialized || freeformView.width <= 0 || freeformView.height <= 0) {
             moveTaskToMainDisplay(taskId)
@@ -1368,6 +1570,7 @@ class FreeformWindow(
         handler.removeCallbacks(entryAnimationTimeout)
         handler.post {
             runCatching {
+                cancelWindowMorph(finish = false)
                 entryOverlay?.cancel()
                 entryOverlay = null
                 val exit = exitOverlay
@@ -1448,6 +1651,7 @@ class FreeformWindow(
         handler.removeCallbacks(destroyRunnable)
         handler.removeCallbacks(entryAnimationTimeout)
         handler.post {
+            cancelWindowMorph(finish = false)
             entryOverlay?.cancel()
             entryOverlay = null
             val exit = exitOverlay
