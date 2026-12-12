@@ -52,6 +52,7 @@ fun SidebarHomePage(
     onOpenSettings: () -> Unit
 ) {
     val sidebarApps by viewModel.appListFlow.collectAsState()
+    val sidebarEnabled = rememberSaveable { mutableStateOf(viewModel.getSidebarEnabled()) }
 
     Scaffold(
         topBar = {
@@ -74,6 +75,18 @@ fun SidebarHomePage(
                 .padding(paddingValues),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
+            item {
+                SidebarSettingSwitch(
+                    title = stringResource(R.string.enable_sideline),
+                    summary = null,
+                    isChecked = sidebarEnabled.value,
+                    enabled = viewModel.isEnabled,
+                    onCheckedChange = {
+                        sidebarEnabled.value = it
+                        viewModel.setSidebarEnabled(it)
+                    }
+                )
+            }
             item {
                 SidebarSettingSwitch(
                     title = stringResource(R.string.sidebar_predicted_apps),
@@ -111,7 +124,6 @@ fun SidebarSettingsPage(
     viewModel: SidebarSettingsViewModel,
     onBack: () -> Unit
 ) {
-    val mainChecked = rememberSaveable { mutableStateOf(viewModel.getSidebarEnabled()) }
     val settings by viewModel.freeformSettings.collectAsState()
     val canEdit = viewModel.isEnabled
 
@@ -136,19 +148,6 @@ fun SidebarSettingsPage(
                 .padding(paddingValues),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item {
-                SidebarSettingSwitch(
-                    title = stringResource(R.string.enable_sideline),
-                    summary = null,
-                    isChecked = mainChecked.value,
-                    enabled = canEdit,
-                    onCheckedChange = {
-                        mainChecked.value = it
-                        viewModel.setSidebarEnabled(it)
-                    }
-                )
-            }
-
             item {
                 SettingsSectionHeader(stringResource(R.string.freeform_window_size))
             }
