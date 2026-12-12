@@ -84,6 +84,9 @@ class FreeformWindow(
     private var entryAnimationArmed = false
     private var entryAnimationArmedAt = 0L
     private var entryAnimationScheduled = false
+    /** Size of the first real frame; used to wait until a late relayout has stopped changing it. */
+    private var entryAnimationFrameWidth = 0
+    private var entryAnimationFrameHeight = 0
     private val entryAnimationTimeout = Runnable {
         entryOverlay?.cancel()
         entryOverlay = null
@@ -190,6 +193,8 @@ class FreeformWindow(
         // Minimum time between issuing the task move and shrinking the entry copy, so the first
         // (often empty) frame of the reflowed app is not what the animation shows.
         private const val ENTRY_MIN_FRAME_DELAY_MS = 90L
+        // How long the window must keep the same size before the entry morph may start.
+        private const val ENTRY_SETTLE_CHECK_MS = 90L
     }
 
     init {
@@ -258,21 +263,44 @@ class FreeformWindow(
         val overlay = entryOverlay ?: return
         if (entryAnimationScheduled) return
         entryAnimationScheduled = true
+        // Remember the size of the first real frame. The moved app often re-requests its
+        // orientation (and therefore resizes this window) a few frames later; morphing onto the
+        // old bounds made the copy jump right as the window buttons appeared.
+        entryAnimationFrameWidth = freeformRootView.width
+        entryAnimationFrameHeight = freeformRootView.height
         // The very first buffer can still be an empty frame while the moved task is being laid
         // out. Hold the fullscreen copy a moment longer so the morph starts from real content.
         val elapsed = SystemClock.uptimeMillis() - entryAnimationArmedAt
         val delay = (ENTRY_MIN_FRAME_DELAY_MS - elapsed).coerceAtLeast(0L)
-        handler.postDelayed({
-            if (entryOverlay === overlay) {
-                if (overlay.start()) {
-                    handler.removeCallbacks(entryAnimationTimeout)
-                    entryOverlay = null
-                } else {
-                    // The window has not been laid out yet; try again on the next frame.
-                    entryAnimationScheduled = false
-                }
-            }
-        }, delay)
+        handler.postDelayed({ startEntryAnimationWhenSettled(overlay) }, delay)
+    }
+
+    /**
+     * Starts the shrink once the floating window has stopped reflowing. A task move can trigger a
+     * late relayout (usually an orientation request), and starting the morph first made the copy
+     * land on the previous bounds, which looked like the app blinking just before the controls
+     * appeared.
+     */
+    private fun startEntryAnimationWhenSettled(overlay: EntryAnimationOverlay) {
+        if (entryOverlay !== overlay) return
+        val root = freeformRootView
+        if (root.width <= 0 || root.height <= 0) {
+            // The window has not been laid out yet; try again on the next frame.
+            entryAnimationScheduled = false
+            return
+        }
+        if (root.width != entryAnimationFrameWidth || root.height != entryAnimationFrameHeight) {
+            entryAnimationFrameWidth = root.width
+            entryAnimationFrameHeight = root.height
+            handler.postDelayed({ startEntryAnimationWhenSettled(overlay) }, ENTRY_SETTLE_CHECK_MS)
+            return
+        }
+        if (overlay.start()) {
+            handler.removeCallbacks(entryAnimationTimeout)
+            entryOverlay = null
+        } else {
+            entryAnimationScheduled = false
+        }
     }
 
     override fun onDisplayAdd(displayId: Int) {

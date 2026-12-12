@@ -46,19 +46,8 @@ class EntryAnimationOverlay internal constructor(
         if (released) return false
         if (started) return true
         val root = window.freeformRootView
-        val frameWidth = root.width
-        val frameHeight = root.height
-        if (frameWidth <= 0 || frameHeight <= 0) return false
+        if (root.width <= 0 || root.height <= 0) return false
         started = true
-
-        val location = IntArray(2)
-        root.getLocationOnScreen(location)
-        val frameCenterX = location[0] + frameWidth / 2f
-        val frameCenterY = location[1] + frameHeight / 2f
-        val scale = min(
-            frameWidth.toFloat() / screenWidth,
-            frameHeight.toFloat() / screenHeight
-        )
 
         // The floating frame is hidden until the snapshot is ready to shrink onto it; at this
         // point the snapshot still covers the whole screen, so revealing the frame is invisible.
@@ -70,8 +59,6 @@ class EntryAnimationOverlay internal constructor(
         val screenCenterY = screenHeight / 2f
         image.pivotX = screenCenterX
         image.pivotY = screenCenterY
-        val endTranslationX = frameCenterX - screenCenterX
-        val endTranslationY = frameCenterY - screenCenterY
 
         // One animator drives scale and alpha so the copy stays opaque for most of the morph:
         // fading early would show the still-small window through it before the app has reflowed.
@@ -82,6 +69,22 @@ class EntryAnimationOverlay internal constructor(
             interpolator = DecelerateInterpolator(1.2f)
             addUpdateListener { valueAnimator ->
                 val fraction = valueAnimator.animatedValue as Float
+                // Re-read the frame every frame. An app that requests the other orientation while
+                // its task is being moved resizes the host window during the morph; freezing the
+                // target here made the copy land on the stale bounds, which read as a blink just
+                // as the window buttons appeared.
+                val location = IntArray(2)
+                root.getLocationOnScreen(location)
+                val frameWidth = root.width
+                val frameHeight = root.height
+                val scale = if (frameWidth > 0 && frameHeight > 0) min(
+                    frameWidth.toFloat() / screenWidth,
+                    frameHeight.toFloat() / screenHeight
+                ) else 1f
+                val frameCenterX = location[0] + frameWidth / 2f
+                val frameCenterY = location[1] + frameHeight / 2f
+                val endTranslationX = frameCenterX - screenCenterX
+                val endTranslationY = frameCenterY - screenCenterY
                 image.scaleX = 1f + (scale - 1f) * fraction
                 image.scaleY = 1f + (scale - 1f) * fraction
                 image.translationX = endTranslationX * fraction
@@ -112,13 +115,15 @@ class EntryAnimationOverlay internal constructor(
 
     private companion object {
         const val TAG = "YS-Freeform/EntryAnimation"
-        // Long enough to read as the app shrinking instead of a cut. The window reveal and the
-        // first rendered frame are intentionally separated: the snapshot starts moving only once
-        // the floating window has real content, so this is the full visible morph time.
-        const val DURATION_MS = 900L
-        // Keep the copy opaque while it is still larger than the frame; fading it only in the
-        // last quarter avoids showing the small window through it mid-morph.
-        const val ALPHA_HOLD_FRACTION = 0.72f
+        // Long enough to read as the app shrinking instead of a cut, but the previous 900ms felt
+        // sluggish on device. The window reveal and the first rendered frame stay separated: the
+        // snapshot starts moving only once the floating window has settled, so this is the full
+        // visible morph time.
+        const val DURATION_MS = 720L
+        // Keep the copy opaque almost to the end, then fade over the last few frames. A long
+        // cross-fade showed the freshly reflowed app under the stale snapshot, which looked like
+        // the app reloading right before the window buttons appeared.
+        const val ALPHA_HOLD_FRACTION = 0.85f
     }
 }
 
