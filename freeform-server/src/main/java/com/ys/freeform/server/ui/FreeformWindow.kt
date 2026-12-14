@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -93,10 +94,14 @@ class FreeformWindow(
     /** Size of the first real frame; used to wait until a late relayout has stopped changing it. */
     private var entryAnimationFrameWidth = 0
     private var entryAnimationFrameHeight = 0
-    /** Animates the window's own bounds for the minimize and iconify transitions. */
+    /** Drives the minimize/iconify/restore copy; also the guard against re-entering a morph. */
     private var windowMorphAnimator: ValueAnimator? = null
-    private var windowMorphEndAction: (() -> Unit)? = null
-    private var windowMorphCancelled = false
+    /** Snapshot copy shown while the real frame is hidden during a minimize/iconify transition. */
+    private var morphOverlay: WindowMorphOverlay? = null
+    private val morphTimeout = Runnable {
+        Log.w(TAG, "window morph timed out")
+        cancelWindowMorph(finish = true)
+    }
     private val entryAnimationTimeout = Runnable {
         entryOverlay?.cancel()
         entryOverlay = null
@@ -207,10 +212,16 @@ class FreeformWindow(
         private const val ENTRY_MIN_FRAME_DELAY_MS = 90L
         // How long the window must keep the same size before the entry morph may start.
         private const val ENTRY_SETTLE_CHECK_MS = 90L
-        // The window itself animates for these transitions, so the live app content and the
-        // controls move with it instead of being replaced by a still snapshot.
+        // The window does not animate its own bounds; a snapshot copy drawn in an overlay window
+        // makes the visible motion. It is then cross-faded out onto the window at its final state.
         private const val HANG_UP_ANIMATION_MS = 300L
         private const val ICONIFY_ANIMATION_MS = 320L
+        // Length of the cross-fade from the snapshot copy to the live window after the copy lands.
+        private const val MORPH_REVEAL_MS = 220L
+        // Part of the reveal spent showing the real window under the copy; the rest fades the copy.
+        private const val REVEAL_WINDOW_SHARE = 0.45f
+        // Never leave the snapshot copy covering the screen if its animator never finishes.
+        private const val MORPH_TIMEOUT_MS = 1500L
     }
 
     init {
@@ -917,119 +928,168 @@ class FreeformWindow(
         else freeformConfig.portraitIconPosition
 
     /**
-     * Animate the floating window's own bounds. Re-applying the window layout every frame keeps
-     * the live app texture and the controls attached, so minimize, iconify and restore read as the
-     * window shrinking or growing instead of a cut. The final state is applied by [onEnd] and is
-     * also reached directly if a rotation or a new action cancels the animator.
+     * Animate the window shrinking to the live miniature or its icon, or growing back.
+     *
+     * The visible motion is drawn by [WindowMorphOverlay], a snapshot copy in its own full-screen
+     * window, while the real window is hidden and switched to its target bounds in one step.
+     * Animating the real window's bounds moved and resized its surface every frame, so the system
+     * scaled the previous frame's buffer into the new bounds; that read on device as the window
+     * shaking while it shrank. The copy uses view transforms only, and the live window is faded
+     * back in underneath it when the copy lands.
+     *
+     * [applyTargetState] runs while the frame is hidden, so it may resize, move and reconfigure
+     * the window freely; it is also the state the user interacts with after the morph.
      */
     private fun animateWindowMorph(
-        startWidth: Int,
-        startHeight: Int,
-        endWidth: Int,
-        endHeight: Int,
-        startX: Int,
-        startY: Int,
-        endX: Int,
-        endY: Int,
-        startControlsAlpha: Float,
-        endControlsAlpha: Float,
-        startContentAlpha: Float,
-        endContentAlpha: Float,
-        startIconAlpha: Float,
-        endIconAlpha: Float,
-        startStripHeight: Int,
-        endStripHeight: Int,
+        iconMode: MorphIconMode,
         duration: Long,
-        onEnd: () -> Unit,
+        applyTargetState: () -> Unit,
     ) {
         cancelWindowMorph(finish = false)
-        windowMorphCancelled = false
-        freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-            width = startWidth
-            height = startHeight
+        if (!::freeformView.isInitialized || freeformView.width <= 0 || freeformView.height <= 0) {
+            applyTargetState()
+            revealFrame()
+            return
         }
-        freeformRootView.requestLayout()
-        topControlsView.layoutParams = topControlsView.layoutParams.apply {
-            height = startStripHeight
-        }
-        bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
-            height = startStripHeight
-        }
-        topControlsView.alpha = startControlsAlpha
-        bottomControlsView.alpha = startControlsAlpha
-        freeformView.alpha = startContentAlpha
-        iconView.alpha = startIconAlpha
-        windowParams.x = startX
-        windowParams.y = startY
-        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-            .onFailure { Log.e(TAG, "window morph start failed", it) }
+        val location = IntArray(2)
+        freeformView.getLocationOnScreen(location)
+        val start = Rect(
+            location[0], location[1],
+            location[0] + freeformView.width, location[1] + freeformView.height
+        )
+        // The copy is taken at the virtual display's resolution, so growing it back from the
+        // miniature stays sharp. Without a snapshot the transition just skips the animation.
+        val bitmap = runCatching {
+            freeformView.getBitmap(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+        }.getOrNull()
 
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        // Hide through the window alpha, not the view alpha: the window manager applies the alpha
+        // together with the new bounds in one surface transaction, so the buffer from before the
+        // resize is never shown scaled into the new frame.
+        windowParams.alpha = 0f
+        freeformLayout.alpha = 0f
+        applyTargetState()
+
+        // The copy is centred on the window, and the app content is centred in the window between
+        // the two equal control strips, so the content centre is the window centre.
+        val contentWidth = freeformRootView.layoutParams.width
+        val contentHeight = freeformRootView.layoutParams.height
+        val centerX = defaultDisplayWidth / 2 + windowParams.x
+        val centerY = defaultDisplayHeight / 2 + windowParams.y
+        val end = Rect(
+            centerX - contentWidth / 2, centerY - contentHeight / 2,
+            centerX + contentWidth / 2, centerY + contentHeight / 2
+        )
+        if (bitmap == null) {
+            revealFrame()
+            return
+        }
+        val overlay = FreeformWindowMorph.showOverlay(
+            this, bitmap, start, end, iconMode,
+            if (iconMode == MorphIconMode.NONE) null else iconView.drawable,
+            if (iconMode == MorphIconMode.NONE) 0 else iconView.paddingLeft,
+        )
+        if (overlay == null) {
+            revealFrame()
+            return
+        }
+        morphOverlay = overlay
+        freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
+        val animation = ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
             interpolator = DecelerateInterpolator(1.4f)
             addUpdateListener { valueAnimator ->
-                val fraction = valueAnimator.animatedValue as Float
-                freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
-                    width = lerp(startWidth, endWidth, fraction)
-                    height = lerp(startHeight, endHeight, fraction)
-                }
-                freeformRootView.requestLayout()
-                // Close the strips with the content. The window is WRAP_CONTENT, so the strips'
-                // height is part of its surface: making them GONE in the last frame shrank the
-                // window in one step and snapped the content. Collapsing them keeps the window
-                // frame continuous and leaves nothing to change at the end.
-                val stripHeight = lerp(startStripHeight, endStripHeight, fraction)
-                topControlsView.layoutParams = topControlsView.layoutParams.apply {
-                    height = stripHeight
-                }
-                bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
-                    height = stripHeight
-                }
-                val controlsAlpha = lerp(startControlsAlpha, endControlsAlpha, fraction)
-                topControlsView.alpha = controlsAlpha
-                bottomControlsView.alpha = controlsAlpha
-                freeformView.alpha = lerp(startContentAlpha, endContentAlpha, fraction)
-                iconView.alpha = lerp(startIconAlpha, endIconAlpha, fraction)
-                windowParams.x = lerp(startX, endX, fraction)
-                windowParams.y = lerp(startY, endY, fraction)
-                runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
-                    .onFailure { Log.e(TAG, "window morph update failed", it) }
+                overlay.setProgress(valueAnimator.animatedValue as Float)
             }
             addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationCancel(animation: Animator) {
-                    windowMorphCancelled = true
-                }
-
                 override fun onAnimationEnd(animation: Animator) {
-                    if (windowMorphCancelled || windowMorphAnimator !== animation) return
-                    windowMorphAnimator = null
-                    val action = windowMorphEndAction
-                    windowMorphEndAction = null
-                    action?.invoke()
+                    if (windowMorphAnimator !== animation) return
+                    startMorphReveal()
                 }
             })
-            start()
         }
-        windowMorphAnimator = animator
-        windowMorphEndAction = onEnd
+        // Publish before starting: with the system animation scale at zero the animator can
+        // finish inside start(), and the end callback must recognise it.
+        windowMorphAnimator = animation
+        animation.start()
     }
 
-    private fun lerp(start: Int, end: Int, fraction: Float): Int =
-        (start + (end - start) * fraction).roundToInt()
+    /**
+     * Show the live window under the copy and cross-fade the two. Both show the same app content
+     * at the same bounds, so the content does not visibly change; the control strips fade in with
+     * the window.
+     */
+    private fun startMorphReveal() {
+        val overlay = morphOverlay
+        if (overlay == null) {
+            // The copy disappeared underneath us; never leave the live frame hidden.
+            windowMorphAnimator = null
+            revealFrame()
+            return
+        }
+        if (!::freeformLayout.isInitialized) {
+            morphOverlay = null
+            windowMorphAnimator = null
+            overlay.remove()
+            return
+        }
+        freeformLayout.removeCallbacks(morphTimeout)
+        // Cover the reveal with the same safety net in case its animator never finishes.
+        freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
+        windowParams.alpha = 1f
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "show frame after morph failed", it) }
+        val animation = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = MORPH_REVEAL_MS
+            addUpdateListener { valueAnimator ->
+                val fraction = valueAnimator.animatedValue as Float
+                if (fraction <= REVEAL_WINDOW_SHARE) {
+                    // The copy still covers the content, so only the strips appear: show the real
+                    // window fully before the copy starts to go away. Cross-fading two partially
+                    // transparent copies of the same content let the background bleed through and
+                    // made the window dim for a moment.
+                    freeformLayout.alpha = fraction / REVEAL_WINDOW_SHARE
+                } else {
+                    freeformLayout.alpha = 1f
+                    overlay.alpha = 1f -
+                            (fraction - REVEAL_WINDOW_SHARE) / (1f - REVEAL_WINDOW_SHARE)
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (windowMorphAnimator !== animation) return
+                    windowMorphAnimator = null
+                    freeformLayout.removeCallbacks(morphTimeout)
+                    freeformLayout.alpha = 1f
+                    if (morphOverlay === overlay) morphOverlay = null
+                    overlay.remove()
+                }
+            })
+        }
+        windowMorphAnimator = animation
+        animation.start()
+    }
 
-    private fun lerp(start: Float, end: Float, fraction: Float): Float =
-        start + (end - start) * fraction
+    /** Show the frame immediately: the morph was cancelled, or there was no copy to animate. */
+    private fun revealFrame() {
+        if (!::freeformLayout.isInitialized) return
+        freeformLayout.alpha = 1f
+        windowParams.alpha = 1f
+        runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
+            .onFailure { Log.e(TAG, "show frame failed", it) }
+    }
 
-    /** Stop the current transition. [finish] jumps to its final state instead of leaving it half-fit. */
+    /** Stop the current transition. [finish] shows the frame instead of leaving it hidden. */
     private fun cancelWindowMorph(finish: Boolean) {
-        val animator = windowMorphAnimator ?: return
-        val action = windowMorphEndAction
+        val overlay = morphOverlay
+        val animator = windowMorphAnimator
+        if (overlay == null && animator == null) return
+        if (::freeformLayout.isInitialized) freeformLayout.removeCallbacks(morphTimeout)
+        morphOverlay = null
         windowMorphAnimator = null
-        windowMorphEndAction = null
-        windowMorphCancelled = true
-        animator.cancel()
-        windowMorphCancelled = false
-        if (finish) action?.invoke()
+        animator?.cancel()
+        overlay?.remove()
+        if (finish) revealFrame()
     }
 
     /**
@@ -1044,8 +1104,6 @@ class FreeformWindow(
     }
 
     private fun animateToHangUp() {
-        val startWidth = freeformConfig.width
-        val startHeight = freeformConfig.height
         val startX = windowParams.x
         val startY = windowParams.y
         currentWindowPosition().apply {
@@ -1072,18 +1130,8 @@ class FreeformWindow(
             freeformConfig.inHangUpY else defaultY).coerceIn(minY, maxY)
 
         freeformConfig.isHangUp = true
-        // Keep the controls in the layout while they fade: they frame the shrinking content and
-        // then disappear, instead of vanishing in the first frame.
-        topControlsView.visibility = View.VISIBLE
-        bottomControlsView.visibility = View.VISIBLE
         minimizedCloseView.visibility = View.GONE
-        animateWindowMorph(
-            startWidth, startHeight, endWidth, endHeight,
-            startX, startY, endX, endY,
-            1f, 0f, 1f, 1f, 0f, 0f,
-            controlStripHeight, 0,
-            HANG_UP_ANIMATION_MS
-        ) {
+        animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
             topControlsView.layoutParams = topControlsView.layoutParams.apply {
@@ -1105,10 +1153,6 @@ class FreeformWindow(
         // Remember where the miniature was left so it can be dropped back there next time.
         freeformConfig.inHangUpX = windowParams.x
         freeformConfig.inHangUpY = windowParams.y
-        val startWidth = freeformConfig.hangUpWidth
-        val startHeight = freeformConfig.hangUpHeight
-        val startX = windowParams.x
-        val startY = windowParams.y
         val endWidth = freeformConfig.width
         val endHeight = freeformConfig.height
         val savedPosition = currentWindowPosition()
@@ -1125,13 +1169,7 @@ class FreeformWindow(
         minimizedCloseView.visibility = View.GONE
         applyControlScale()
         freeformView.setOnTouchListener(this)
-        animateWindowMorph(
-            startWidth, startHeight, endWidth, endHeight,
-            startX, startY, endX, endY,
-            0f, 1f, 1f, 1f, 0f, 0f,
-            0, controlStripHeight,
-            HANG_UP_ANIMATION_MS
-        ) {
+        animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
             topControlsView.alpha = 1f
             bottomControlsView.alpha = 1f
             // The morph may be cancelled mid-way (rotation); the strips must end at their full
@@ -1254,8 +1292,6 @@ class FreeformWindow(
             animateRestoreFromIcon()
             return
         }
-        val startWidth = freeformConfig.width
-        val startHeight = freeformConfig.height
         val startX = windowParams.x
         val startY = windowParams.y
         currentIconRestorePosition().apply {
@@ -1274,9 +1310,6 @@ class FreeformWindow(
             freeformConfig.inIconY else defaultY).coerceIn(defaultY, maxY)
 
         freeformConfig.isIconified = true
-        // Keep the controls in the layout while they fade out with the shrinking content.
-        topControlsView.visibility = View.VISIBLE
-        bottomControlsView.visibility = View.VISIBLE
         minimizedCloseView.visibility = View.GONE
         // Keep the TextureView attached and its surface alive: hiding it would release the
         // SurfaceTexture that backs the virtual display, and restoring would show a black window.
@@ -1286,13 +1319,7 @@ class FreeformWindow(
         freeformRootView.background = null
         freeformRootView.clipToOutline = false
         windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        animateWindowMorph(
-            startWidth, startHeight, size, size,
-            startX, startY, endX, endY,
-            1f, 0f, 1f, 0f, 0f, 1f,
-            controlStripHeight, 0,
-            ICONIFY_ANIMATION_MS
-        ) {
+        animateWindowMorph(MorphIconMode.ICON_AT_END, ICONIFY_ANIMATION_MS) {
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
             topControlsView.layoutParams = topControlsView.layoutParams.apply {
@@ -1327,9 +1354,6 @@ class FreeformWindow(
     private fun animateRestoreFromIcon() {
         freeformConfig.inIconX = windowParams.x
         freeformConfig.inIconY = windowParams.y
-        val startSize = iconifiedSize()
-        val startX = windowParams.x
-        val startY = windowParams.y
         val endWidth = freeformConfig.width
         val endHeight = freeformConfig.height
         val savedPosition = currentIconRestorePosition()
@@ -1350,13 +1374,7 @@ class FreeformWindow(
             windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         applyControlScale()
         freeformView.setOnTouchListener(this)
-        animateWindowMorph(
-            startSize, startSize, endWidth, endHeight,
-            startX, startY, endX, endY,
-            0f, 1f, 0f, 1f, 1f, 0f,
-            0, controlStripHeight,
-            ICONIFY_ANIMATION_MS
-        ) {
+        animateWindowMorph(MorphIconMode.ICON_AT_START, ICONIFY_ANIMATION_MS) {
             iconView.visibility = View.GONE
             iconView.alpha = 1f
             freeformView.alpha = 1f
