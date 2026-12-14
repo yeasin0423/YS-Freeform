@@ -78,6 +78,8 @@ class FreeformWindow(
     /** Scale applied to the floating controls so the bar still fits a shrunken window. */
     private var controlScale = 1f
     private var controlsScaledOnce = false
+    /** Height of one control strip at the current [controlScale]; collapsed during a morph. */
+    private var controlStripHeight = 0
     private var safeAreaUpdatePending = false
     /** Full-screen copy of the app that shrinks into this window after a task is moved here. */
     private var entryOverlay: EntryAnimationOverlay? = null
@@ -699,6 +701,10 @@ class FreeformWindow(
         val spacing = scaled(dimen("window_control_spacing", 10f))
         val edge = scaled(dimen("window_control_edge_inset", 8f))
         val stripHeight = scaled(dimen("window_control_strip_height", 32f))
+        // Remember the height both strips use so a morph can close them together with the
+        // content. Hiding them with GONE only at the end would resize the window surface in the
+        // last frame, which snapped the content on device.
+        controlStripHeight = stripHeight
         val handleWidth = scaled(dimen("window_move_handle_width", 72f))
         val handleHeight = scaled(dimen("window_move_handle_height", 4f))
 
@@ -931,6 +937,8 @@ class FreeformWindow(
         endContentAlpha: Float,
         startIconAlpha: Float,
         endIconAlpha: Float,
+        startStripHeight: Int,
+        endStripHeight: Int,
         duration: Long,
         onEnd: () -> Unit,
     ) {
@@ -941,6 +949,12 @@ class FreeformWindow(
             height = startHeight
         }
         freeformRootView.requestLayout()
+        topControlsView.layoutParams = topControlsView.layoutParams.apply {
+            height = startStripHeight
+        }
+        bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+            height = startStripHeight
+        }
         topControlsView.alpha = startControlsAlpha
         bottomControlsView.alpha = startControlsAlpha
         freeformView.alpha = startContentAlpha
@@ -960,6 +974,17 @@ class FreeformWindow(
                     height = lerp(startHeight, endHeight, fraction)
                 }
                 freeformRootView.requestLayout()
+                // Close the strips with the content. The window is WRAP_CONTENT, so the strips'
+                // height is part of its surface: making them GONE in the last frame shrank the
+                // window in one step and snapped the content. Collapsing them keeps the window
+                // frame continuous and leaves nothing to change at the end.
+                val stripHeight = lerp(startStripHeight, endStripHeight, fraction)
+                topControlsView.layoutParams = topControlsView.layoutParams.apply {
+                    height = stripHeight
+                }
+                bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+                    height = stripHeight
+                }
                 val controlsAlpha = lerp(startControlsAlpha, endControlsAlpha, fraction)
                 topControlsView.alpha = controlsAlpha
                 bottomControlsView.alpha = controlsAlpha
@@ -1056,12 +1081,19 @@ class FreeformWindow(
             startWidth, startHeight, endWidth, endHeight,
             startX, startY, endX, endY,
             1f, 0f, 1f, 1f, 0f, 0f,
+            controlStripHeight, 0,
             HANG_UP_ANIMATION_MS
         ) {
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
+            topControlsView.layoutParams = topControlsView.layoutParams.apply {
+                height = 0
+            }
             bottomControlsView.visibility = View.GONE
             bottomControlsView.alpha = 1f
+            bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+                height = 0
+            }
             freeformConfig.inHangUpX = endX
             freeformConfig.inHangUpY = endY
             toHangUp()
@@ -1097,10 +1129,19 @@ class FreeformWindow(
             startWidth, startHeight, endWidth, endHeight,
             startX, startY, endX, endY,
             0f, 1f, 1f, 1f, 0f, 0f,
+            0, controlStripHeight,
             HANG_UP_ANIMATION_MS
         ) {
             topControlsView.alpha = 1f
             bottomControlsView.alpha = 1f
+            // The morph may be cancelled mid-way (rotation); the strips must end at their full
+            // height whenever they are visible again.
+            topControlsView.layoutParams = topControlsView.layoutParams.apply {
+                height = controlStripHeight
+            }
+            bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+                height = controlStripHeight
+            }
             freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
                 width = endWidth
                 height = endHeight
@@ -1249,12 +1290,19 @@ class FreeformWindow(
             startWidth, startHeight, size, size,
             startX, startY, endX, endY,
             1f, 0f, 1f, 0f, 0f, 1f,
+            controlStripHeight, 0,
             ICONIFY_ANIMATION_MS
         ) {
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
+            topControlsView.layoutParams = topControlsView.layoutParams.apply {
+                height = 0
+            }
             bottomControlsView.visibility = View.GONE
             bottomControlsView.alpha = 1f
+            bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+                height = 0
+            }
             freeformView.alpha = 0f
             iconView.alpha = 1f
             freeformConfig.inIconX = endX
@@ -1306,6 +1354,7 @@ class FreeformWindow(
             startSize, startSize, endWidth, endHeight,
             startX, startY, endX, endY,
             0f, 1f, 0f, 1f, 1f, 0f,
+            0, controlStripHeight,
             ICONIFY_ANIMATION_MS
         ) {
             iconView.visibility = View.GONE
@@ -1313,6 +1362,12 @@ class FreeformWindow(
             freeformView.alpha = 1f
             topControlsView.alpha = 1f
             bottomControlsView.alpha = 1f
+            topControlsView.layoutParams = topControlsView.layoutParams.apply {
+                height = controlStripHeight
+            }
+            bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
+                height = controlStripHeight
+            }
             freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
                 width = endWidth
                 height = endHeight

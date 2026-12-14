@@ -52,7 +52,7 @@
 
     <LinearLayout
         android:id="@+id/topControls"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="@dimen/window_control_strip_height"
         android:gravity="center_vertical|end"
         android:layout_marginEnd="@dimen/window_control_edge_inset"
@@ -60,6 +60,7 @@
         android:tag="topControlsView"
         app:layout_constraintBottom_toTopOf="@+id/freeformRoot"
         app:layout_constraintEnd_toEndOf="@+id/freeformRoot"
+        app:layout_constraintStart_toStartOf="@+id/freeformRoot"
         app:layout_constraintTop_toTopOf="parent">
 
         <ImageView
