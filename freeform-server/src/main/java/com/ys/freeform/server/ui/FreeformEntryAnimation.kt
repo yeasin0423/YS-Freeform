@@ -15,7 +15,6 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.ys.freeform.server.SystemServiceHolder
-import kotlin.math.min
 
 /** A hardware-backed copy of a task snapshot that must be released after it stops being drawn. */
 class EntrySnapshot(val bitmap: Bitmap, private val buffer: HardwareBuffer?) {
@@ -77,16 +76,20 @@ class EntryAnimationOverlay internal constructor(
                 root.getLocationOnScreen(location)
                 val frameWidth = root.width
                 val frameHeight = root.height
-                val scale = if (frameWidth > 0 && frameHeight > 0) min(
-                    frameWidth.toFloat() / screenWidth,
-                    frameHeight.toFloat() / screenHeight
-                ) else 1f
+                // Interpolate each axis onto the content rect instead of shrinking the copy by a
+                // single "fit inside" factor. The window and the screen have different aspect
+                // ratios, so a uniform factor left the copy narrower than the content at the end:
+                // the live app and the control strips showed through the gap while the copy was
+                // still opaque, which read as a reload. Landing exactly on the content rect also
+                // keeps the controls covered until the very last frame.
+                val endScaleX = if (frameWidth > 0) frameWidth.toFloat() / screenWidth else 1f
+                val endScaleY = if (frameHeight > 0) frameHeight.toFloat() / screenHeight else 1f
                 val frameCenterX = location[0] + frameWidth / 2f
                 val frameCenterY = location[1] + frameHeight / 2f
                 val endTranslationX = frameCenterX - screenCenterX
                 val endTranslationY = frameCenterY - screenCenterY
-                image.scaleX = 1f + (scale - 1f) * fraction
-                image.scaleY = 1f + (scale - 1f) * fraction
+                image.scaleX = 1f + (endScaleX - 1f) * fraction
+                image.scaleY = 1f + (endScaleY - 1f) * fraction
                 image.translationX = endTranslationX * fraction
                 image.translationY = endTranslationY * fraction
                 image.alpha = if (fraction <= ALPHA_HOLD_FRACTION) 1f
