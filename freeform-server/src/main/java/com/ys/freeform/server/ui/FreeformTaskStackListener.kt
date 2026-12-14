@@ -116,9 +116,10 @@ class FreeformTaskStackListener(
         val info = taskInfo ?: return
         val displayId = displayIdOf(info)
         if (this.displayId == displayId) {
-            // Covers apps launched straight onto the freeform display: mark touchscreen as
-            // handled now so maximizing them back to the default display does not relaunch them.
-            ActivityRelaunchGuard.markTouchscreenHandled(info.taskId)
+            // Covers apps launched straight onto the freeform display: mark the display-move
+            // configuration changes as handled now so maximizing them back to the default display
+            // does not relaunch them.
+            ActivityRelaunchGuard.markDisplayMoveHandled(info.taskId)
             // TODO: move to android.provider.Settings
             // if (FreeformWindowManager.settings.showImeInFreeform) {
             //     SystemServiceHolder.windowManager.setDisplayImePolicy(displayId, 0)
@@ -135,7 +136,7 @@ class FreeformTaskStackListener(
             taskId = info.taskId
             // Also covers apps launched directly on the freeform display before the task was
             // moved to the front, so maximizing later keeps the same activity instance.
-            ActivityRelaunchGuard.markTouchscreenHandled(taskId)
+            ActivityRelaunchGuard.markDisplayMoveHandled(taskId)
             dlog(TAG, "onTaskDescriptionChanged $info")
         }
     }

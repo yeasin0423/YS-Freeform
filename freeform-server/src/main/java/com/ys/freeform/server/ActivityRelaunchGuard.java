@@ -19,23 +19,39 @@ import java.util.List;
  * {@link ActivityInfo#CONFIG_TOUCHSCREEN}, and every activity that does not list that bit in
  * {@code android:configChanges} is recreated.</p>
  *
- * <p>The NoRelaunch module avoids the restart by masking that single bit. The equivalent here is to
- * mark the bit as handled on the live {@code ActivityRecord}s of the task before it is moved. The
- * activities still receive {@code onConfigurationChanged}, they just keep their process and
- * instance.</p>
+ * <p>The freeform display is also sized to the floating window's shape rather than to the physical
+ * screen, so the move changes {@code screenWidthDp}/{@code screenHeightDp} as well. An app whose
+ * size-qualified resources cross one of its size buckets (or that keeps a {@code screenSize}
+ * handler) would be relaunched for that change too, which is the splash/reload seen when the app
+ * enters or leaves the floating window.</p>
+ *
+ * <p>Marking these bits as handled on the live {@code ActivityRecord}s of the task before it moves
+ * keeps the same process and activity instance. The activities still receive
+ * {@code onConfigurationChanged} with the new metrics, exactly like a multi-window resize; they
+ * just are not torn down and recreated.</p>
  */
 public final class ActivityRelaunchGuard {
     private static final String TAG = "YS-Freeform/ActivityRelaunchGuard";
     private static final int MATCH_ATTACHED_TASK_ONLY = 0;
+    /**
+     * Configuration fields that change when a task moves between the default display and the
+     * differently sized freeform display. Handling all of them keeps the activity instance alive;
+     * {@code onConfigurationChanged} still receives the new values.
+     */
+    private static final int DISPLAY_MOVE_CONFIG_CHANGES =
+            ActivityInfo.CONFIG_TOUCHSCREEN
+                    | ActivityInfo.CONFIG_SCREEN_SIZE
+                    | ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE
+                    | ActivityInfo.CONFIG_SCREEN_LAYOUT;
 
     private ActivityRelaunchGuard() {
     }
 
     /**
-     * Adds {@link ActivityInfo#CONFIG_TOUCHSCREEN} to every activity of {@code taskId} so that a
-     * following display change does not relaunch them.
+     * Marks the configuration fields that a display move changes as handled on every activity of
+     * {@code taskId}, so the following move does not relaunch them.
      */
-    public static void markTouchscreenHandled(int taskId) {
+    public static void markDisplayMoveHandled(int taskId) {
         if (taskId < 0) {
             return;
         }
@@ -62,7 +78,7 @@ public final class ActivityRelaunchGuard {
             }
         } catch (Throwable error) {
             // This runs inside system_server: never let a best-effort guard take the process down.
-            Log.w(TAG, "could not mark touchscreen as handled for task " + taskId, error);
+            Log.w(TAG, "could not mark display move as handled for task " + taskId, error);
         }
     }
 
@@ -117,11 +133,11 @@ public final class ActivityRelaunchGuard {
         for (Object activity : activities) {
             Object info = getField(activity, "info");
             if (info instanceof ActivityInfo) {
-                ((ActivityInfo) info).configChanges |= ActivityInfo.CONFIG_TOUCHSCREEN;
+                ((ActivityInfo) info).configChanges |= DISPLAY_MOVE_CONFIG_CHANGES;
                 marked++;
             }
         }
-        Log.i(TAG, "task " + taskId + ": touchscreen marked handled on " + marked + " activities");
+        Log.i(TAG, "task " + taskId + ": display move marked handled on " + marked + " activities");
     }
 
     private static void collectActivities(Object container, List<Object> out) throws Exception {

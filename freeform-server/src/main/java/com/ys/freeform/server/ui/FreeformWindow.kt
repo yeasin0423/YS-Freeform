@@ -337,10 +337,11 @@ class FreeformWindow(
                         }
                     }
                     // The freeform display reports no touchscreen (it has no physical input
-                    // device), so moving the task changes CONFIG_TOUCHSCREEN. Mark it handled on
-                    // the live activities first, otherwise apps that do not list `touchscreen`
-                    // in configChanges are recreated.
-                    ActivityRelaunchGuard.markTouchscreenHandled(appConfig.taskId)
+                    // device) and a different screen size, so moving the task changes
+                    // CONFIG_TOUCHSCREEN and CONFIG_SCREEN_SIZE. Mark them handled on the live
+                    // activities first, otherwise apps that do not list those fields in
+                    // configChanges are recreated (the splash/reload at the end of the morph).
+                    ActivityRelaunchGuard.markDisplayMoveHandled(appConfig.taskId)
                     freeformTaskStackListener!!.taskId = appConfig.taskId
                     runCatching {
                         // TODO: find a new way for this since getTaskDescription was removed in fwb commit a7cae90a991e
@@ -1546,6 +1547,9 @@ class FreeformWindow(
     private fun moveTaskToMainDisplay(taskId: Int) {
         postOnWorkerHandler {
             runCatching {
+                // Entering freeform already marked these bits, but mark them again right before
+                // the move so the app is never recreated when it leaves the floating window.
+                ActivityRelaunchGuard.markDisplayMoveHandled(taskId)
                 SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(
                     taskId, Display.DEFAULT_DISPLAY
                 )
