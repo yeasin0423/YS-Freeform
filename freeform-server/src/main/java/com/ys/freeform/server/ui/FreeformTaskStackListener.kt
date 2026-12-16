@@ -201,6 +201,9 @@ class FreeformTaskStackListener(
         if (taskId == this.taskId) {
             dlog(TAG, "onTaskRequestedOrientationChanged: $requestedOrientation")
             window.postOnHandler {
+                // A shape change invalidates the end rect of a running minimize/restore
+                // transition; land it first so the window is never resized while the copy flies.
+                cancelWindowMorph(finish = true)
                 when (requestedOrientation) {
                     PORTRAIT -> {
                         dlog(TAG, "PORTRAIT")
