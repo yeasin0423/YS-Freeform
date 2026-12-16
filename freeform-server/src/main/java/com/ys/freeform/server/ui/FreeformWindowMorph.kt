@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.util.Log
 import android.view.Gravity
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -38,10 +39,13 @@ class WindowMorphOverlay internal constructor(
     private val screenWidth: Int,
     private val screenHeight: Int,
     private val start: Rect,
-    private val end: Rect,
+    private var end: Rect,
     private val iconMode: MorphIconMode,
 ) {
     private var released = false
+
+    /** The rect the copy sits on at progress 0. */
+    val startRect: Rect get() = start
 
     /** Alpha of the whole copy; faded out while the live window fades back in. */
     var alpha: Float
@@ -49,6 +53,24 @@ class WindowMorphOverlay internal constructor(
         set(value) {
             overlay.alpha = value
         }
+
+    /**
+     * Sets the rect the copy animates onto. The window state is applied after the copy has already
+     * been added (so the window is never uncovered while it is hidden and resized), so the end is
+     * only known then.
+     */
+    fun setEndRect(rect: Rect) {
+        if (released) return
+        end = rect
+        if (iconMode != MorphIconMode.ICON_AT_END) return
+        val iconView = icon ?: return
+        iconView.layoutParams = (iconView.layoutParams as FrameLayout.LayoutParams).apply {
+            width = rect.width()
+            height = rect.height()
+            leftMargin = rect.left
+            topMargin = rect.top
+        }
+    }
 
     /** Places the copy on the start to end line. */
     fun setProgress(fraction: Float) {
@@ -70,6 +92,33 @@ class WindowMorphOverlay internal constructor(
         }
         icon?.alpha = iconAlpha
         content.alpha = if (iconMode == MorphIconMode.NONE) 1f else 1f - iconAlpha
+    }
+
+    /**
+     * Runs [action] once the copy has drawn its first frame, on the window's handler thread.
+     *
+     * A freshly added overlay window has no buffer until it has drawn once. Hiding the real window
+     * before that leaves its area blank for a frame, which reads as the window flickering at the
+     * start of every transition. The copy shows the same pixels as the window, so waiting for its
+     * first frame is invisible.
+     */
+    fun whenFirstFrameDrawn(action: () -> Unit) {
+        if (released) return
+        val viewTreeObserver = overlay.viewTreeObserver
+        if (!viewTreeObserver.isAlive) {
+            overlay.post { action() }
+            return
+        }
+        viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (overlay.viewTreeObserver.isAlive) {
+                    overlay.viewTreeObserver.removeOnPreDrawListener(this)
+                }
+                // The frame is submitted during this traversal; continue after it.
+                overlay.post { action() }
+                return true
+            }
+        })
     }
 
     fun remove() {
@@ -94,23 +143,22 @@ object FreeformWindowMorph {
     private const val TAG = "YS-Freeform/WindowMorph"
 
     /**
-     * Adds the snapshot copy above everything. It starts at [start] and animates onto [end]; the
+     * Adds the snapshot copy above everything, sitting exactly on [start]. The copy is added
+     * before the real window is hidden, so the smaller of the two always covers the same pixels;
+     * [WindowMorphOverlay.setEndRect] is called once the window's target bounds are known. The
      * caller owns the returned overlay and must remove it. [bitmap] is recycled with the overlay.
      */
     fun showOverlay(
         window: FreeformWindow,
         bitmap: Bitmap,
         start: Rect,
-        end: Rect,
         iconMode: MorphIconMode,
         iconDrawable: Drawable?,
         iconPaddingPx: Int,
     ): WindowMorphOverlay? {
         val screenWidth = window.defaultDisplayWidth
         val screenHeight = window.defaultDisplayHeight
-        if (screenWidth <= 0 || screenHeight <= 0 || start.width() <= 0 || start.height() <= 0 ||
-            end.width() <= 0 || end.height() <= 0
-        ) {
+        if (screenWidth <= 0 || screenHeight <= 0 || start.width() <= 0 || start.height() <= 0) {
             bitmap.recycle()
             return null
         }
@@ -130,7 +178,8 @@ object FreeformWindowMorph {
             )
         )
         val icon = if (iconDrawable != null && iconMode != MorphIconMode.NONE) {
-            val rect = if (iconMode == MorphIconMode.ICON_AT_END) end else start
+            // The end rect is unknown until the window target state is applied; start at the copy
+            // and reposition when the end is set.
             ImageView(window.context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageDrawable(iconDrawable)
@@ -139,9 +188,9 @@ object FreeformWindowMorph {
             }.also { iconView ->
                 overlay.addView(
                     iconView,
-                    FrameLayout.LayoutParams(rect.width(), rect.height()).apply {
-                        leftMargin = rect.left
-                        topMargin = rect.top
+                    FrameLayout.LayoutParams(start.width(), start.height()).apply {
+                        leftMargin = start.left
+                        topMargin = start.top
                     }
                 )
             }
@@ -167,7 +216,7 @@ object FreeformWindowMorph {
             window.windowManager.addView(overlay, params)
             WindowMorphOverlay(
                 window.windowManager, overlay, content, icon, bitmap,
-                screenWidth, screenHeight, start, end, iconMode
+                screenWidth, screenHeight, start, Rect(start), iconMode
             ).also { it.setProgress(0f) }
         }.onFailure {
             Log.w(TAG, "could not add the morph overlay", it)

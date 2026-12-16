@@ -98,6 +98,8 @@ class FreeformWindow(
     private var windowMorphAnimator: ValueAnimator? = null
     /** Snapshot copy shown while the real frame is hidden during a minimize/iconify transition. */
     private var morphOverlay: WindowMorphOverlay? = null
+    /** Swaps the window for the copy once the copy has drawn; cancelled with the morph. */
+    private var morphSwapTimeout: Runnable? = null
     private val morphTimeout = Runnable {
         Log.w(TAG, "window morph timed out")
         cancelWindowMorph(finish = true)
@@ -222,6 +224,11 @@ class FreeformWindow(
         private const val REVEAL_WINDOW_SHARE = 0.45f
         // Never leave the snapshot copy covering the screen if its animator never finishes.
         private const val MORPH_TIMEOUT_MS = 1500L
+        // If the copy's first frame never arrives (for example its window failed), swap anyway.
+        private const val MORPH_FIRST_FRAME_TIMEOUT_MS = 100L
+        // Hold the copy still for two frames while the window's hide and resize are applied, so
+        // the copy never moves while the old window could still be visible around it.
+        private const val MORPH_SWAP_DELAY_MS = 32L
     }
 
     init {
@@ -957,11 +964,73 @@ class FreeformWindow(
             location[0], location[1],
             location[0] + freeformView.width, location[1] + freeformView.height
         )
-        // The copy is taken at the virtual display's resolution, so growing it back from the
-        // miniature stays sharp. Without a snapshot the transition just skips the animation.
+        // Capture at the virtual display's resolution: that is the frame the app really rendered.
+        // Restoring from the miniature or the icon grows this copy back to the full window, and a
+        // copy taken at the miniature's own size would only be a soft upscale of it.
+        val captureWidth = freeformConfig.freeformWidth.takeIf { it > 0 } ?: freeformView.width
+        val captureHeight = freeformConfig.freeformHeight.takeIf { it > 0 } ?: freeformView.height
         val bitmap = runCatching {
-            freeformView.getBitmap(freeformConfig.freeformWidth, freeformConfig.freeformHeight)
+            freeformView.getBitmap(captureWidth, captureHeight)
         }.getOrNull()
+        if (bitmap == null) {
+            // Without a copy the transition cannot be animated; just switch states.
+            applyTargetState()
+            revealFrame()
+            return
+        }
+
+        // Put the copy on screen *before* hiding the window. The copy covers exactly the pixels
+        // the window shows, so adding it is invisible; from here on the screen stays covered while
+        // the window is hidden, resized and moved in one step.
+        val overlay = FreeformWindowMorph.showOverlay(
+            this, bitmap, start, iconMode,
+            if (iconMode == MorphIconMode.NONE) null else iconView.drawable,
+            if (iconMode == MorphIconMode.NONE) 0 else iconView.paddingLeft,
+        )
+        if (overlay == null) {
+            applyTargetState()
+            revealFrame()
+            return
+        }
+        morphOverlay = overlay
+
+        // Wait until the copy has drawn its first frame before hiding the window. The overlay has
+        // no buffer before that, so hiding first left the window's area blank for a frame at the
+        // start of every transition. The copy shows the same pixels, so the wait is invisible; the
+        // timeout keeps the transition going if the first frame never arrives.
+        val swap = Runnable {
+            morphSwapTimeout?.let { freeformLayout.removeCallbacks(it) }
+            morphSwapTimeout = null
+            // This runs from the view's message queue, not inside a click listener: a failure
+            // must not take system_server down.
+            runCatching { beginWindowSwap(overlay, iconMode, duration, applyTargetState) }
+                .onFailure {
+                    Log.e(TAG, "window morph swap failed", it)
+                    cancelWindowMorph(finish = true)
+                }
+        }
+        morphSwapTimeout = swap
+        freeformLayout.postDelayed(swap, MORPH_FIRST_FRAME_TIMEOUT_MS)
+        overlay.whenFirstFrameDrawn { swap.run() }
+    }
+
+    /**
+     * Hides the real frame and switches it to its target state while the copy covers the screen,
+     * then starts the copy moving. Runs only after the copy has produced a frame.
+     */
+    private fun beginWindowSwap(
+        overlay: WindowMorphOverlay,
+        iconMode: MorphIconMode,
+        duration: Long,
+        applyTargetState: () -> Unit,
+    ) {
+        if (morphOverlay !== overlay || windowMorphAnimator != null) return
+        if (!::freeformLayout.isInitialized) {
+            morphOverlay = null
+            overlay.remove()
+            return
+        }
+        freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
 
         // Hide through the window alpha, not the view alpha: the window manager applies the alpha
         // together with the new bounds in one surface transaction, so the buffer from before the
@@ -980,23 +1049,15 @@ class FreeformWindow(
             centerX - contentWidth / 2, centerY - contentHeight / 2,
             centerX + contentWidth / 2, centerY + contentHeight / 2
         )
-        if (bitmap == null) {
-            revealFrame()
-            return
-        }
-        val overlay = FreeformWindowMorph.showOverlay(
-            this, bitmap, start, end, iconMode,
-            if (iconMode == MorphIconMode.NONE) null else iconView.drawable,
-            if (iconMode == MorphIconMode.NONE) 0 else iconView.paddingLeft,
-        )
-        if (overlay == null) {
-            revealFrame()
-            return
-        }
-        morphOverlay = overlay
-        freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
+        overlay.setEndRect(end)
+        overlay.setProgress(0f)
+        dlog(TAG, "morph $iconMode from ${overlay.startRect} to $end")
+
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
+            // Hold the copy still until the window's hide and resize have certainly been applied.
+            // Moving in the same frame could leave the old window visible around the smaller copy.
+            startDelay = MORPH_SWAP_DELAY_MS
             interpolator = DecelerateInterpolator(1.4f)
             addUpdateListener { valueAnimator ->
                 overlay.setProgress(valueAnimator.animatedValue as Float)
@@ -1080,17 +1141,26 @@ class FreeformWindow(
     }
 
     /** Stop the current transition. [finish] shows the frame instead of leaving it hidden. */
-    private fun cancelWindowMorph(finish: Boolean) {
+    internal fun cancelWindowMorph(finish: Boolean) {
         val overlay = morphOverlay
         val animator = windowMorphAnimator
-        if (overlay == null && animator == null) return
-        if (::freeformLayout.isInitialized) freeformLayout.removeCallbacks(morphTimeout)
+        val swap = morphSwapTimeout
+        if (overlay == null && animator == null && swap == null) return
+        if (::freeformLayout.isInitialized) {
+            freeformLayout.removeCallbacks(morphTimeout)
+            swap?.let { freeformLayout.removeCallbacks(it) }
+        }
+        morphSwapTimeout = null
         morphOverlay = null
         windowMorphAnimator = null
         animator?.cancel()
         overlay?.remove()
         if (finish) revealFrame()
     }
+
+    /** True from the moment the copy is added until its reveal has finished. */
+    private fun isMorphActive(): Boolean =
+        windowMorphAnimator != null || morphOverlay != null
 
     /**
      * Minimize the window to a live, scaled-down copy of itself, or restore it.
@@ -1099,7 +1169,7 @@ class FreeformWindow(
     @SuppressLint("ClickableViewAccessibility")
     fun handleHangUp() {
         Log.i(TAG, "handleHangUp isHangUp=${freeformConfig.isHangUp}")
-        if (windowMorphAnimator != null) return
+        if (isMorphActive()) return
         if (freeformConfig.isHangUp) animateRestoreFromHangUp() else animateToHangUp()
     }
 
@@ -1287,7 +1357,7 @@ class FreeformWindow(
      */
     fun handleIconify() {
         if (freeformConfig.isHangUp) return
-        if (windowMorphAnimator != null) return
+        if (isMorphActive()) return
         if (freeformConfig.isIconified) {
             animateRestoreFromIcon()
             return
@@ -1571,7 +1641,7 @@ class FreeformWindow(
         }
         // The controls are still clickable while minimize/iconify animation runs, but maximizing
         // from a half-shrunk window would grow the wrong bounds.
-        if (windowMorphAnimator != null) return
+        if (isMorphActive()) return
         if (exitOverlay != null) return
         if (!::freeformView.isInitialized || freeformView.width <= 0 || freeformView.height <= 0) {
             moveTaskToMainDisplay(taskId)
