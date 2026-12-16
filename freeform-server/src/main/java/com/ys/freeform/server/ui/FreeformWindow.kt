@@ -637,10 +637,27 @@ class FreeformWindow(
     fun ensureFreeformInSafeArea() {
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
         if (!::freeformLayout.isInitialized) return
-        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
         val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
         val layoutHeight = freeformLayout.height.takeIf { it > 0 }
             ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
+        clampToSafeArea(layoutWidth, layoutHeight)
+        dlog(
+            TAG,
+            "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
+                " layout=${layoutWidth}x$layoutHeight" +
+                " insets=${systemBarInsets()}"
+        )
+        runCatching {
+            windowManager.updateViewLayout(freeformLayout, windowParams)
+        }.onFailure { Log.e(TAG, "ensureFreeformInSafeArea update failed", it) }
+    }
+
+    /**
+     * Clamps [windowParams] so a [layoutWidth] x [layoutHeight] window (strips included) stays
+     * inside the usable screen area. Only changes the params; the caller relayouts the window.
+     */
+    private fun clampToSafeArea(layoutWidth: Int, layoutHeight: Int) {
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
         val insets = systemBarInsets()
 
         val left = (defaultDisplayWidth - layoutWidth) / 2 + windowParams.x
@@ -652,15 +669,6 @@ class FreeformWindow(
         val minTop = insets.top + margin
         val maxTop = max(minTop, defaultDisplayHeight - insets.bottom - layoutHeight - margin)
         windowParams.y += top.coerceIn(minTop, maxTop) - top
-        dlog(
-            TAG,
-            "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
-                " layout=${layoutWidth}x$layoutHeight" +
-                " insets=${insets.left}/${insets.top}/${insets.right}/${insets.bottom}"
-        )
-        runCatching {
-            windowManager.updateViewLayout(freeformLayout, windowParams)
-        }.onFailure { Log.e(TAG, "ensureFreeformInSafeArea update failed", it) }
     }
 
     /**
@@ -1258,13 +1266,14 @@ class FreeformWindow(
             windowParams.x = endX
             windowParams.y = endY
             freeformView.setOnTouchListener(this@FreeformWindow)
-            Log.i(TAG, "restore: ${endWidth}x$endHeight at ($endX,$endY)")
+            // A rotation may have happened while minimized, so make sure the restored window is
+            // still reachable on the current screen. Clamp now, while the frame is hidden: a
+            // safe-area pass that ran after the next layout used to move the window mid-morph, so
+            // the copy landed where the window had only briefly been and the reveal jumped.
+            clampToSafeArea(endWidth, endHeight + controlStripHeight * 2)
+            Log.i(TAG, "restore: ${endWidth}x$endHeight at (${windowParams.x},${windowParams.y})")
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
                 .onFailure { Log.e(TAG, "restore from minimized failed", it) }
-            // A rotation may have happened while minimized, so make sure the restored window is
-            // still reachable on the current screen.
-            makeSureFreeformInScreen()
-            scheduleSafeAreaUpdate()
         }
     }
 
@@ -1463,11 +1472,11 @@ class FreeformWindow(
             freeformRootView.requestLayout()
             windowParams.x = endX
             windowParams.y = endY
-            Log.i(TAG, "restore icon: ${endWidth}x$endHeight at ($endX,$endY)")
+            // Clamp now, while the frame is hidden; see animateRestoreFromHangUp.
+            clampToSafeArea(endWidth, endHeight + controlStripHeight * 2)
+            Log.i(TAG, "restore icon: ${endWidth}x$endHeight at (${windowParams.x},${windowParams.y})")
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
                 .onFailure { Log.e(TAG, "restore from icon failed", it) }
-            makeSureFreeformInScreen()
-            scheduleSafeAreaUpdate()
         }
     }
 
