@@ -1,15 +1,19 @@
 package com.ys.freeform.server.ui
 
 import android.graphics.Bitmap
+import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.util.Log
 import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
+import com.ys.freeform.server.util.dpToPx
 
 /** Which end of a window morph shows the app icon instead of the live app content. */
 enum class MorphIconMode {
@@ -141,6 +145,8 @@ class WindowMorphOverlay internal constructor(
 
 object FreeformWindowMorph {
     private const val TAG = "YS-Freeform/WindowMorph"
+    // Matches the 12dp corner radius of freeform_content_bg in the app resources.
+    private const val MORPH_CORNER_RADIUS_DP = 12f
 
     /**
      * Adds the snapshot copy above everything, sitting exactly on [start]. The copy is added
@@ -163,12 +169,22 @@ object FreeformWindowMorph {
             return null
         }
         val overlay = FrameLayout(window.context)
+        val cornerRadius = MORPH_CORNER_RADIUS_DP.dpToPx(window.context)
         val content = ImageView(window.context).apply {
             scaleType = ImageView.ScaleType.FIT_XY
             setImageBitmap(bitmap)
             // Anchored top left; the scale and translation map it onto the current bounds.
             pivotX = 0f
             pivotY = 0f
+            // The live content is clipped to the floating frame's rounded outline. Clipping the
+            // copy the same way keeps the four corners from flipping between square and rounded
+            // as the copy takes over and hands the window back.
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
+                }
+            }
+            clipToOutline = true
         }
         overlay.addView(
             content,
