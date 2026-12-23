@@ -15,6 +15,10 @@ class MoveTouchListener(
 ) : View.OnTouchListener{
     private var startX = 0.0f
     private var startY = 0.0f
+    // Track the unrounded window position so sub-pixel movement from each touch event
+    // accumulates instead of being truncated away (which made the window lag behind the finger).
+    private var positionX = 0.0f
+    private var positionY = 0.0f
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         // Touch listeners are invoked from the system handler, so failures must be contained.
@@ -23,14 +27,20 @@ class MoveTouchListener(
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
                     startY = event.rawY
+                    positionX = window.windowParams.x.toFloat()
+                    positionY = window.windowParams.y.toFloat()
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    window.windowManager.updateViewLayout(window.freeformLayout, window.windowParams.apply {
-                        x = (x + event.rawX - startX).roundToInt()
-                        y = (y + event.rawY - startY).roundToInt()
-                    })
+                    positionX += event.rawX - startX
+                    positionY += event.rawY - startY
                     startX = event.rawX
                     startY = event.rawY
+                    val x = positionX.roundToInt()
+                    val y = positionY.roundToInt()
+                    window.windowManager.updateViewLayout(window.freeformLayout, window.windowParams.apply {
+                        this.x = x
+                        this.y = y
+                    })
                 }
                 MotionEvent.ACTION_UP -> {
                     window.makeSureFreeformInScreen()
