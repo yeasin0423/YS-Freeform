@@ -76,6 +76,10 @@ class FreeformWindow(
     private lateinit var bottomControlsView: View
     private lateinit var iconView: ImageView
     private lateinit var minimizedCloseView: ImageView
+    // Reused across touch events: forwarding runs at input rate and MotionEvent.obtain copies
+    // the values, so allocating fresh arrays and pointer objects for every event was pure churn.
+    private var touchPointerCoords = emptyArray<MotionEvent.PointerCoords>()
+    private var touchPointerProperties = emptyArray<MotionEvent.PointerProperties>()
     private var contentBackground: Drawable? = null
     /** Scale applied to the floating controls so the bar still fits a shrunken window. */
     private var controlScale = 1f
@@ -496,28 +500,27 @@ class FreeformWindow(
             } else {
                 freeformConfig.scale
             }
-            val pointerCoords: Array<MotionEvent.PointerCoords?> = arrayOfNulls(event.pointerCount)
-            val pointerProperties: Array<MotionEvent.PointerProperties?> = arrayOfNulls(event.pointerCount)
-            for (i in 0 until event.pointerCount) {
-                val oldCoords = MotionEvent.PointerCoords()
-                val pointerProperty = MotionEvent.PointerProperties()
-                event.getPointerCoords(i, oldCoords)
-                event.getPointerProperties(i, pointerProperty)
-                pointerCoords[i] = oldCoords
-                pointerCoords[i]!!.apply {
-                    x = oldCoords.x * scaleX
-                    y = oldCoords.y * scaleY
-                }
-                pointerProperties[i] = pointerProperty
+            val pointerCount = event.pointerCount
+            if (touchPointerCoords.size < pointerCount) {
+                val capacity = max(pointerCount, 4)
+                touchPointerCoords = Array(capacity) { MotionEvent.PointerCoords() }
+                touchPointerProperties = Array(capacity) { MotionEvent.PointerProperties() }
+            }
+            for (i in 0 until pointerCount) {
+                val coords = touchPointerCoords[i]
+                event.getPointerCoords(i, coords)
+                coords.x *= scaleX
+                coords.y *= scaleY
+                event.getPointerProperties(i, touchPointerProperties[i])
             }
 
             val newEvent = MotionEvent.obtain(
                 event.downTime,
                 event.eventTime,
                 event.action,
-                event.pointerCount,
-                pointerProperties,
-                pointerCoords,
+                pointerCount,
+                touchPointerProperties,
+                touchPointerCoords,
                 event.metaState,
                 event.buttonState,
                 event.xPrecision,
