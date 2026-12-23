@@ -2,10 +2,25 @@ package com.ys.freeform.server.ui;
 
 import android.os.Build;
 import android.view.WindowManager;
+import android.view.WindowManagerHidden;
+
+import dev.rikka.tools.refine.Refine;
 
 /** Window-frame options that keep this module's coordinate math exact on every display shape. */
 public final class WindowFrameCompat {
     private WindowFrameCompat() {}
+
+    /**
+     * Prevents WindowManagerService from playing its own move animation when this window is moved
+     * or resized. The minimize, iconify and restore transitions move the real window to its final
+     * bounds in one step while it is hidden behind the snapshot copy. Without this flag the move
+     * animation can still be running when the live window is revealed, which displaces it from the
+     * copy for a moment and reads as a jump.
+     */
+    public static void disableMoveAnimation(WindowManager.LayoutParams params) {
+        WindowManagerHidden.LayoutParams hidden = Refine.unsafeCast(params);
+        hidden.privateFlags |= WindowManagerHidden.LayoutParams.PRIVATE_FLAG_NO_MOVE_ANIMATION;
+    }
 
     /**
      * Anchors the window's containing frame to the full display instead of the inset app area.

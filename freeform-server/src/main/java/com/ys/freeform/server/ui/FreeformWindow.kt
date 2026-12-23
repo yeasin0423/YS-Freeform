@@ -922,6 +922,7 @@ class FreeformWindow(
             windowAnimations = android.R.style.Animation_Dialog
             WindowFrameCompat.useFullDisplayFrame(this)
         }
+        WindowFrameCompat.disableMoveAnimation(windowParams)
         // Hide the frame until the fullscreen entry copy is in place: a task move takes a moment
         // and an empty rounded frame would otherwise flash before the app appears.
         if (appConfig.taskId != -1) freeformLayout.alpha = 0f

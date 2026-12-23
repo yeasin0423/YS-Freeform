@@ -19,6 +19,7 @@ public interface WindowManagerHidden {
         public static final int SYSTEM_FLAG_SHOW_FOR_ALL_USERS = 0x00000010;
         public static final int PRIVATE_FLAG_TRUSTED_OVERLAY = 0x20000000;
         public static final int PRIVATE_FLAG_SYSTEM_APPLICATION_OVERLAY = 1 << 3;
+        public static final int PRIVATE_FLAG_NO_MOVE_ANIMATION = 1 << 6;
 
         public int x;
         public int y;
