@@ -1219,9 +1219,9 @@ class FreeformWindow(
         val endY = (if (freeformConfig.inHangUpY != NO_HANG_UP_POSITION)
             freeformConfig.inHangUpY else defaultY).coerceIn(minY, maxY)
 
-        freeformConfig.isHangUp = true
-        minimizedCloseView.visibility = View.GONE
         animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
+            freeformConfig.isHangUp = true
+            minimizedCloseView.visibility = View.GONE
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
             topControlsView.layoutParams = topControlsView.layoutParams.apply {
@@ -1251,15 +1251,16 @@ class FreeformWindow(
         val endX = if (savedPosition.isSet) savedPosition.x else 0
         val endY = if (savedPosition.isSet) savedPosition.y else 0
 
-        freeformConfig.isHangUp = false
-        windowParams.flags =
-            windowParams.flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-        topControlsView.visibility = View.VISIBLE
-        bottomControlsView.visibility = View.VISIBLE
-        minimizedCloseView.visibility = View.GONE
-        applyControlScale()
-        freeformView.setOnTouchListener(this)
         animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
+            // Apply every visible and logical change only once the copy covers the window. The
+            // miniature must look untouched between the tap and that swap.
+            applyControlScale()
+            freeformConfig.isHangUp = false
+            windowParams.flags =
+                windowParams.flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+            minimizedCloseView.visibility = View.GONE
+            topControlsView.visibility = View.VISIBLE
+            bottomControlsView.visibility = View.VISIBLE
             topControlsView.alpha = 1f
             bottomControlsView.alpha = 1f
             // The morph may be cancelled mid-way (rotation); the strips must end at their full
@@ -1400,17 +1401,21 @@ class FreeformWindow(
         val endY = (if (freeformConfig.inIconY != NO_HANG_UP_POSITION)
             freeformConfig.inIconY else defaultY).coerceIn(defaultY, maxY)
 
-        freeformConfig.isIconified = true
-        minimizedCloseView.visibility = View.GONE
-        // Keep the TextureView attached and its surface alive: hiding it would release the
-        // SurfaceTexture that backs the virtual display, and restoring would show a black window.
-        iconView.visibility = View.VISIBLE
-        iconView.alpha = 0f
-        // The icon must not sit on the dark rounded content frame.
-        freeformRootView.background = null
-        freeformRootView.clipToOutline = false
-        windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         animateWindowMorph(MorphIconMode.ICON_AT_END, ICONIFY_ANIMATION_MS) {
+            // Keep the window's look untouched until the copy covers it: removing the rounded
+            // frame before the swap made the full window flash square at the start of the tap.
+            freeformConfig.isIconified = true
+            minimizedCloseView.visibility = View.GONE
+            // Keep the TextureView attached and its surface alive: hiding it would release the
+            // SurfaceTexture that backs the virtual display, and restoring would show black.
+            iconView.visibility = View.VISIBLE
+            iconView.alpha = 1f
+            freeformView.alpha = 0f
+            // The icon must not sit on the dark rounded content frame.
+            freeformRootView.background = null
+            freeformRootView.clipToOutline = false
+            windowParams.flags =
+                windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             topControlsView.visibility = View.GONE
             topControlsView.alpha = 1f
             topControlsView.layoutParams = topControlsView.layoutParams.apply {
@@ -1421,8 +1426,6 @@ class FreeformWindow(
             bottomControlsView.layoutParams = bottomControlsView.layoutParams.apply {
                 height = 0
             }
-            freeformView.alpha = 0f
-            iconView.alpha = 1f
             freeformConfig.inIconX = endX
             freeformConfig.inIconY = endY
             freeformRootView.layoutParams = freeformRootView.layoutParams.apply {
@@ -1452,23 +1455,22 @@ class FreeformWindow(
         val endX = if (savedPosition.isSet) savedPosition.x else 0
         val endY = if (savedPosition.isSet) savedPosition.y else 0
 
-        freeformConfig.isIconified = false
-        iconView.visibility = View.VISIBLE
-        iconView.alpha = 1f
-        freeformView.alpha = 0f
-        freeformRootView.background = contentBackground
-        freeformRootView.clipToOutline = true
-        topControlsView.visibility = View.VISIBLE
-        bottomControlsView.visibility = View.VISIBLE
-        minimizedCloseView.visibility = View.GONE
-        windowParams.flags =
-            windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-        applyControlScale()
-        freeformView.setOnTouchListener(this)
         animateWindowMorph(MorphIconMode.ICON_AT_START, ICONIFY_ANIMATION_MS) {
+            // As with minimizing, keep the icon badge untouched until the copy covers it.
+            applyControlScale()
+            freeformConfig.isIconified = false
+            windowParams.flags =
+                windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
             iconView.visibility = View.GONE
             iconView.alpha = 1f
             freeformView.alpha = 1f
+            // Restore the rounded frame only behind the copy; showing it on the standalone
+            // badge for a frame put a dark square around the icon before the grow started.
+            freeformRootView.background = contentBackground
+            freeformRootView.clipToOutline = true
+            minimizedCloseView.visibility = View.GONE
+            topControlsView.visibility = View.VISIBLE
+            bottomControlsView.visibility = View.VISIBLE
             topControlsView.alpha = 1f
             bottomControlsView.alpha = 1f
             topControlsView.layoutParams = topControlsView.layoutParams.apply {
@@ -1484,6 +1486,7 @@ class FreeformWindow(
             freeformRootView.requestLayout()
             windowParams.x = endX
             windowParams.y = endY
+            freeformView.setOnTouchListener(this@FreeformWindow)
             // Clamp now, while the frame is hidden; see animateRestoreFromHangUp.
             clampToSafeArea(endWidth, endHeight + controlStripHeight * 2)
             Log.i(TAG, "restore icon: ${endWidth}x$endHeight at (${windowParams.x},${windowParams.y})")
