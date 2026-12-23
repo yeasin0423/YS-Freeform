@@ -176,7 +176,12 @@ object FreeformEntryAnimation {
             snapshot.release()
             return null
         }
-        val overlay = FrameLayout(context)
+        val overlay = FrameLayout(context).apply {
+            // The fullscreen copy covers the app while its task is being moved; consume touches
+            // for the short transition so a tap cannot reach the app being reparented or the
+            // floating controls underneath the copy.
+            setOnTouchListener { _, _ -> true }
+        }
         val image = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageBitmap(snapshot.bitmap)
@@ -192,7 +197,6 @@ object FreeformEntryAnimation {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             format = PixelFormat.RGBA_8888
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED

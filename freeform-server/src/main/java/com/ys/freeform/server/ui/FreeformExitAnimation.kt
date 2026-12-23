@@ -175,7 +175,11 @@ object FreeformExitAnimation {
             bitmap.recycle()
             return null
         }
-        val overlay = FrameLayout(window.context)
+        val overlay = FrameLayout(window.context).apply {
+            // The frame is hidden under the expanding copy; consume touches for the short
+            // transition so taps cannot reach the invisible controls or the app behind the copy.
+            setOnTouchListener { _, _ -> true }
+        }
         val image = ImageView(window.context).apply {
             scaleType = ImageView.ScaleType.FIT_XY
             setImageBitmap(bitmap)
@@ -191,7 +195,6 @@ object FreeformExitAnimation {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             format = PixelFormat.RGBA_8888
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
