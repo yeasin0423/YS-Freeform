@@ -645,6 +645,9 @@ class FreeformWindow(
      * params.
      */
     fun ensureFreeformInSafeArea() {
+        // The target state already clamps the window while it is hidden; a delayed layout pass
+        // moving it mid-transition would leave the live window away from the copy's landing rect.
+        if (isMorphActive()) return
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
         if (!::freeformLayout.isInitialized) return
         val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
@@ -1617,6 +1620,8 @@ class FreeformWindow(
      * Called in uiHandler
      */
     fun makeSureFreeformInScreen() {
+        // A touch queued while the snapshot copy covers the window must not move the hidden frame.
+        if (isMorphActive()) return
         if (freeformConfig.isIconified) {
             clampIconifiedPosition()
             runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
