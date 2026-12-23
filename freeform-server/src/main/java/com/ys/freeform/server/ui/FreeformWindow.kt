@@ -783,9 +783,17 @@ class FreeformWindow(
     private fun systemBarInsets(): SystemBarInsets {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
-                val insets = windowManager.currentWindowMetrics.windowInsets
-                    .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-                return SystemBarInsets(insets.left, insets.top, insets.right, insets.bottom)
+                val windowInsets = windowManager.currentWindowMetrics.windowInsets
+                val insets = windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars()
+                )
+                val cutout = windowInsets.displayCutout
+                return SystemBarInsets(
+                    max(insets.left, cutout?.safeInsetLeft ?: 0),
+                    max(insets.top, cutout?.safeInsetTop ?: 0),
+                    max(insets.right, cutout?.safeInsetRight ?: 0),
+                    max(insets.bottom, cutout?.safeInsetBottom ?: 0)
+                )
             }.onFailure { Log.w(TAG, "currentWindowMetrics unavailable", it) }
         }
         return SystemBarInsets(0, statusBarHeight(), 0, navigationBarHeight())
@@ -912,6 +920,7 @@ class FreeformWindow(
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             format = PixelFormat.RGBA_8888
             windowAnimations = android.R.style.Animation_Dialog
+            WindowFrameCompat.useFullDisplayFrame(this)
         }
         // Hide the frame until the fullscreen entry copy is in place: a task move takes a moment
         // and an empty rounded frame would otherwise flash before the app appears.
@@ -1047,15 +1056,17 @@ class FreeformWindow(
         freeformLayout.alpha = 0f
         applyTargetState()
 
-        // The copy is centred on the window, and the app content is centred in the window between
-        // the two equal control strips, so the content centre is the window centre.
+        // The window's containing frame is the full display and the app content is centred
+        // between the two equal control strips, so the content rect starts at the same rounded
+        // top-left Gravity.apply computes for the window. Using the same integer division avoids
+        // a one-pixel offset when the content size and the display have different parity.
         val contentWidth = freeformRootView.layoutParams.width
         val contentHeight = freeformRootView.layoutParams.height
-        val centerX = defaultDisplayWidth / 2 + windowParams.x
-        val centerY = defaultDisplayHeight / 2 + windowParams.y
+        val contentLeft = (defaultDisplayWidth - contentWidth) / 2 + windowParams.x
+        val contentTop = (defaultDisplayHeight - contentHeight) / 2 + windowParams.y
         val end = Rect(
-            centerX - contentWidth / 2, centerY - contentHeight / 2,
-            centerX + contentWidth / 2, centerY + contentHeight / 2
+            contentLeft, contentTop,
+            contentLeft + contentWidth, contentTop + contentHeight
         )
         overlay.setEndRect(end)
         overlay.setProgress(0f)

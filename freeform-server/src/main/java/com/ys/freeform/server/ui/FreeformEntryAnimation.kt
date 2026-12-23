@@ -202,6 +202,7 @@ object FreeformEntryAnimation {
             height = screenHeight
             x = 0
             y = 0
+            WindowFrameCompat.useFullDisplayFrame(this)
         }
         return runCatching {
             window.windowManager.addView(overlay, params)
