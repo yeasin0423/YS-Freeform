@@ -181,7 +181,12 @@ object FreeformWindowMorph {
             bitmap.recycle()
             return null
         }
-        val overlay = FrameLayout(window.context)
+        val overlay = FrameLayout(window.context).apply {
+            // The copy covers the window while it is hidden and moved; consume touches for the
+            // short transition so they cannot reach the hidden window underneath or trigger a
+            // second action before the new state is on screen.
+            setOnTouchListener { _, _ -> true }
+        }
         val cornerRadius = MORPH_CORNER_RADIUS_DP.dpToPx(window.context)
         val content = ImageView(window.context).apply {
             scaleType = ImageView.ScaleType.FIT_XY
@@ -234,7 +239,6 @@ object FreeformWindowMorph {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             format = PixelFormat.RGBA_8888
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
