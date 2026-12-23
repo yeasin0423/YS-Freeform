@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.ys.freeform.server.util.dpToPx
+import kotlin.math.min
 
 /** Which end of a window morph shows the app icon instead of the live app content. */
 enum class MorphIconMode {
@@ -90,6 +91,9 @@ class WindowMorphOverlay internal constructor(
         content.scaleY = height / screenHeight
         content.translationX = left
         content.translationY = top
+        // Keep the frame's corner radius constant on screen instead of scaling the outline with
+        // the copy, which made the rounded corners grow and shrink during the transition.
+        content.invalidateOutline()
         val iconAlpha = when (iconMode) {
             MorphIconMode.NONE -> 0f
             MorphIconMode.ICON_AT_END ->
@@ -190,7 +194,11 @@ object FreeformWindowMorph {
             // as the copy takes over and hands the window back.
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
+                    // The outline is in the view's local (unscaled) coordinates, so compensate
+                    // for the transform to keep the radius the same number of screen pixels.
+                    val scale = ((view.scaleX + view.scaleY) * 0.5f).coerceAtLeast(0.01f)
+                    val radius = min(cornerRadius / scale, min(view.width, view.height) / 2f)
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
             }
             clipToOutline = true
