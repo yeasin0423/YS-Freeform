@@ -33,6 +33,7 @@ import com.android.server.ServiceThread
 import com.android.server.wm.WindowManagerInternal
 import com.ys.freeform.IYSFreeformDisplayCallback
 import com.ys.freeform.server.util.Debug.dlog
+import com.ys.freeform.server.util.Debug.slog
 import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.ActivityRelaunchGuard
@@ -102,6 +103,7 @@ class FreeformWindow(
     private var morphSwapTimeout: Runnable? = null
     private val morphTimeout = Runnable {
         Log.w(TAG, "window morph timed out")
+        slog(TAG, "morph timeout t=${SystemClock.uptimeMillis()}")
         cancelWindowMorph(finish = true)
     }
     private val entryAnimationTimeout = Runnable {
@@ -987,11 +989,20 @@ class FreeformWindow(
         // copy taken at the miniature's own size would only be a soft upscale of it.
         val captureWidth = freeformConfig.freeformWidth.takeIf { it > 0 } ?: freeformView.width
         val captureHeight = freeformConfig.freeformHeight.takeIf { it > 0 } ?: freeformView.height
+        slog(
+            TAG,
+            "morph $iconMode start t=${SystemClock.uptimeMillis()} view=$start" +
+                " capture=${captureWidth}x$captureHeight" +
+                " window=(${windowParams.x},${windowParams.y})" +
+                " display=${defaultDisplayWidth}x$defaultDisplayHeight" +
+                " insets=${systemBarInsets()}"
+        )
         val bitmap = runCatching {
             freeformView.getBitmap(captureWidth, captureHeight)
         }.getOrNull()
         if (bitmap == null) {
             // Without a copy the transition cannot be animated; just switch states.
+            slog(TAG, "morph $iconMode skipped: no snapshot")
             applyTargetState()
             revealFrame()
             return
@@ -1006,6 +1017,7 @@ class FreeformWindow(
             if (iconMode == MorphIconMode.NONE) 0 else iconView.paddingLeft,
         )
         if (overlay == null) {
+            slog(TAG, "morph $iconMode skipped: no overlay")
             applyTargetState()
             revealFrame()
             return
@@ -1072,6 +1084,14 @@ class FreeformWindow(
         overlay.setEndRect(end)
         overlay.setProgress(0f)
         dlog(TAG, "morph $iconMode from ${overlay.startRect} to $end")
+        slog(
+            TAG,
+            "morph $iconMode swap t=${SystemClock.uptimeMillis()}" +
+                " from=${overlay.startRect} to=$end content=${contentWidth}x$contentHeight" +
+                " params=(${windowParams.x},${windowParams.y})" +
+                " strips=${topControlsView.layoutParams.height}/" +
+                "${bottomControlsView.layoutParams.height}"
+        )
 
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
@@ -1117,6 +1137,18 @@ class FreeformWindow(
         freeformLayout.removeCallbacks(morphTimeout)
         // Cover the reveal with the same safety net in case its animator never finishes.
         freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
+        val location = IntArray(2)
+        freeformView.getLocationOnScreen(location)
+        val live = Rect(
+            location[0], location[1],
+            location[0] + freeformView.width, location[1] + freeformView.height
+        )
+        slog(
+            TAG,
+            "morph reveal start t=${SystemClock.uptimeMillis()}" +
+                " target=${overlay.targetRect} live=$live" +
+                " params=(${windowParams.x},${windowParams.y})"
+        )
         windowParams.alpha = 1f
         runCatching { windowManager.updateViewLayout(freeformLayout, windowParams) }
             .onFailure { Log.e(TAG, "show frame after morph failed", it) }
@@ -1144,6 +1176,7 @@ class FreeformWindow(
                     freeformLayout.alpha = 1f
                     if (morphOverlay === overlay) morphOverlay = null
                     overlay.remove()
+                    slog(TAG, "morph reveal end t=${SystemClock.uptimeMillis()}")
                 }
             })
         }
@@ -1166,6 +1199,11 @@ class FreeformWindow(
         val animator = windowMorphAnimator
         val swap = morphSwapTimeout
         if (overlay == null && animator == null && swap == null) return
+        slog(
+            TAG,
+            "morph cancel t=${SystemClock.uptimeMillis()} finish=$finish" +
+                " overlay=${overlay != null} animator=${animator != null} swap=${swap != null}"
+        )
         if (::freeformLayout.isInitialized) {
             freeformLayout.removeCallbacks(morphTimeout)
             swap?.let { freeformLayout.removeCallbacks(it) }

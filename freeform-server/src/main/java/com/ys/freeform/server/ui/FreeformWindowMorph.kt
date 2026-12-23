@@ -51,6 +51,9 @@ class WindowMorphOverlay internal constructor(
     /** The rect the copy sits on at progress 0. */
     val startRect: Rect get() = start
 
+    /** The rect the copy lands on; valid once [setEndRect] has been called. */
+    val targetRect: Rect get() = Rect(end)
+
     /** Alpha of the whole copy; faded out while the live window fades back in. */
     var alpha: Float
         get() = overlay.alpha
