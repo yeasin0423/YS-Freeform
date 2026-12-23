@@ -121,8 +121,14 @@ class WindowMorphOverlay internal constructor(
                 if (overlay.viewTreeObserver.isAlive) {
                     overlay.viewTreeObserver.removeOnPreDrawListener(this)
                 }
-                // The frame is submitted during this traversal; continue after it.
-                overlay.post { action() }
+                // The frame is submitted during this traversal, and the render thread queues it
+                // asynchronously. Wait one more display frame before hiding the real window, so
+                // the copy's first buffer is already on screen when the window disappears.
+                overlay.post {
+                    overlay.postOnAnimation {
+                        if (!released) action()
+                    }
+                }
                 return true
             }
         })
