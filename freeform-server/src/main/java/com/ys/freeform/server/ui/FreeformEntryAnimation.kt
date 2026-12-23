@@ -39,6 +39,7 @@ class EntryAnimationOverlay internal constructor(
     private var started = false
     private var released = false
     private var animator: ValueAnimator? = null
+    private val location = IntArray(2)
 
     /** Idempotent: call it on every rendered frame until the window has a size to animate to. */
     fun start(): Boolean {
@@ -72,7 +73,6 @@ class EntryAnimationOverlay internal constructor(
                 // its task is being moved resizes the host window during the morph; freezing the
                 // target here made the copy land on the stale bounds, which read as a blink just
                 // as the window buttons appeared.
-                val location = IntArray(2)
                 root.getLocationOnScreen(location)
                 val frameWidth = root.width
                 val frameHeight = root.height
