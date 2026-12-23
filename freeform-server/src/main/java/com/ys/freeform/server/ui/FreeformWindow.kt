@@ -602,7 +602,7 @@ class FreeformWindow(
     fun fitFreeformWindowToScreen() {
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
         val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).toFloat()
-        val insets = systemBarInsets()
+        val insets = safeAreaInsets()
         val usableWidth = (defaultDisplayWidth - insets.left - insets.right).coerceAtLeast(1)
         val usableHeight = (defaultDisplayHeight - insets.top - insets.bottom).coerceAtLeast(1)
         val maxWidth = (usableWidth - 2 * margin).coerceAtLeast(1f)
@@ -650,7 +650,7 @@ class FreeformWindow(
             TAG,
             "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
                 " layout=${layoutWidth}x$layoutHeight" +
-                " insets=${systemBarInsets()}"
+                " insets=${safeAreaInsets()}"
         )
         runCatching {
             windowManager.updateViewLayout(freeformLayout, windowParams)
@@ -663,7 +663,7 @@ class FreeformWindow(
      */
     private fun clampToSafeArea(layoutWidth: Int, layoutHeight: Int) {
         val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
-        val insets = systemBarInsets()
+        val insets = safeAreaInsets()
 
         val left = (defaultDisplayWidth - layoutWidth) / 2 + windowParams.x
         val minLeft = insets.left + margin
@@ -788,16 +788,30 @@ class FreeformWindow(
     private fun systemBarInsets(): SystemBarInsets {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
+                val insets = windowManager.currentWindowMetrics.windowInsets
+                    .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+                return SystemBarInsets(insets.left, insets.top, insets.right, insets.bottom)
+            }.onFailure { Log.w(TAG, "currentWindowMetrics unavailable", it) }
+        }
+        return SystemBarInsets(0, statusBarHeight(), 0, navigationBarHeight())
+    }
+
+    /**
+     * Area the floating window must stay inside: the system bars plus the display cutout. The
+     * window itself is allowed to lay out behind the cutout (ALWAYS), so its own safe-area
+     * clamping is what keeps the visible frame clear of the notch.
+     */
+    private fun safeAreaInsets(): SystemBarInsets {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
                 val windowInsets = windowManager.currentWindowMetrics.windowInsets
-                val insets = windowInsets.getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars()
-                )
+                val bars = windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
                 val cutout = windowInsets.displayCutout
                 return SystemBarInsets(
-                    max(insets.left, cutout?.safeInsetLeft ?: 0),
-                    max(insets.top, cutout?.safeInsetTop ?: 0),
-                    max(insets.right, cutout?.safeInsetRight ?: 0),
-                    max(insets.bottom, cutout?.safeInsetBottom ?: 0)
+                    max(bars.left, cutout?.safeInsetLeft ?: 0),
+                    max(bars.top, cutout?.safeInsetTop ?: 0),
+                    max(bars.right, cutout?.safeInsetRight ?: 0),
+                    max(bars.bottom, cutout?.safeInsetBottom ?: 0)
                 )
             }.onFailure { Log.w(TAG, "currentWindowMetrics unavailable", it) }
         }
@@ -998,7 +1012,7 @@ class FreeformWindow(
                 " capture=${captureWidth}x$captureHeight" +
                 " window=(${windowParams.x},${windowParams.y})" +
                 " display=${defaultDisplayWidth}x$defaultDisplayHeight" +
-                " insets=${systemBarInsets()}"
+                " bars=${systemBarInsets()} safe=${safeAreaInsets()}"
         )
         val bitmap = runCatching {
             freeformView.getBitmap(captureWidth, captureHeight)
