@@ -105,6 +105,8 @@ class FreeformWindow(
     private var morphOverlay: WindowMorphOverlay? = null
     /** Swaps the window for the copy once the copy has drawn; cancelled with the morph. */
     private var morphSwapTimeout: Runnable? = null
+    /** Re-checks whether the hidden window has reached its target rect before the reveal. */
+    private var morphRevealCheck: Runnable? = null
     private val morphTimeout = Runnable {
         Log.w(TAG, "window morph timed out")
         slog(TAG, "morph timeout t=${SystemClock.uptimeMillis()}")
@@ -230,6 +232,9 @@ class FreeformWindow(
         private const val REVEAL_WINDOW_SHARE = 0.45f
         // Never leave the snapshot copy covering the screen if its animator never finishes.
         private const val MORPH_TIMEOUT_MS = 1500L
+        // How many frames the copy may wait at its target for the hidden window to finish laying
+        // out there before revealing it anyway.
+        private const val MORPH_REVEAL_WAIT_FRAMES = 10
         // If the copy's first frame never arrives (for example its window failed), swap anyway.
         private const val MORPH_FIRST_FRAME_TIMEOUT_MS = 100L
         // Hold the copy still for two frames while the window's hide and resize are applied, so
@@ -1122,7 +1127,8 @@ class FreeformWindow(
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (windowMorphAnimator !== animation) return
-                    startMorphReveal()
+                    windowMorphAnimator = null
+                    waitForLiveTarget(overlay, 0)
                 }
             })
         }
@@ -1132,34 +1138,63 @@ class FreeformWindow(
         animation.start()
     }
 
+    /** Current rect of the live app content in screen coordinates. */
+    private fun liveContentRect(): Rect {
+        val location = IntArray(2)
+        freeformView.getLocationOnScreen(location)
+        return Rect(
+            location[0], location[1],
+            location[0] + freeformView.width, location[1] + freeformView.height
+        )
+    }
+
+    /**
+     * Waits for the hidden window to finish laying out at the copy's target rect before showing
+     * it. A relayout is asynchronous, so if the morph ends quickly (for example with the system
+     * animation scale at zero) the window could still be at its old bounds when revealed and then
+     * snap to the new ones. Waiting happens while the window is hidden, so it is invisible.
+     */
+    private fun waitForLiveTarget(overlay: WindowMorphOverlay, attempt: Int) {
+        if (morphOverlay !== overlay) return
+        if (!::freeformLayout.isInitialized) {
+            morphOverlay = null
+            overlay.remove()
+            revealFrame()
+            return
+        }
+        val live = liveContentRect()
+        val target = overlay.targetRect
+        val matches = abs(live.left - target.left) <= 1 &&
+                abs(live.top - target.top) <= 1 &&
+                abs(live.width() - target.width()) <= 1 &&
+                abs(live.height() - target.height()) <= 1
+        if (matches || attempt >= MORPH_REVEAL_WAIT_FRAMES) {
+            if (!matches) {
+                slog(
+                    TAG,
+                    "morph reveal live rect $live != target $target after $attempt frames"
+                )
+            }
+            startMorphReveal(overlay)
+            return
+        }
+        val check = Runnable { waitForLiveTarget(overlay, attempt + 1) }
+        morphRevealCheck = check
+        freeformLayout.postOnAnimation(check)
+    }
+
     /**
      * Show the live window under the copy and cross-fade the two. Both show the same app content
      * at the same bounds, so the content does not visibly change; the control strips fade in with
      * the window.
      */
-    private fun startMorphReveal() {
-        val overlay = morphOverlay
-        if (overlay == null) {
-            // The copy disappeared underneath us; never leave the live frame hidden.
-            windowMorphAnimator = null
-            revealFrame()
-            return
-        }
-        if (!::freeformLayout.isInitialized) {
-            morphOverlay = null
-            windowMorphAnimator = null
-            overlay.remove()
-            return
-        }
+    private fun startMorphReveal(overlay: WindowMorphOverlay) {
+        morphRevealCheck = null
+        if (morphOverlay !== overlay) return
         freeformLayout.removeCallbacks(morphTimeout)
         // Cover the reveal with the same safety net in case its animator never finishes.
         freeformLayout.postDelayed(morphTimeout, MORPH_TIMEOUT_MS)
-        val location = IntArray(2)
-        freeformView.getLocationOnScreen(location)
-        val live = Rect(
-            location[0], location[1],
-            location[0] + freeformView.width, location[1] + freeformView.height
-        )
+        val live = liveContentRect()
         slog(
             TAG,
             "morph reveal start t=${SystemClock.uptimeMillis()}" +
@@ -1215,17 +1250,21 @@ class FreeformWindow(
         val overlay = morphOverlay
         val animator = windowMorphAnimator
         val swap = morphSwapTimeout
-        if (overlay == null && animator == null && swap == null) return
+        val revealCheck = morphRevealCheck
+        if (overlay == null && animator == null && swap == null && revealCheck == null) return
         slog(
             TAG,
             "morph cancel t=${SystemClock.uptimeMillis()} finish=$finish" +
-                " overlay=${overlay != null} animator=${animator != null} swap=${swap != null}"
+                " overlay=${overlay != null} animator=${animator != null}" +
+                " swap=${swap != null} revealCheck=${revealCheck != null}"
         )
         if (::freeformLayout.isInitialized) {
             freeformLayout.removeCallbacks(morphTimeout)
             swap?.let { freeformLayout.removeCallbacks(it) }
+            revealCheck?.let { freeformLayout.removeCallbacks(it) }
         }
         morphSwapTimeout = null
+        morphRevealCheck = null
         morphOverlay = null
         windowMorphAnimator = null
         animator?.cancel()
