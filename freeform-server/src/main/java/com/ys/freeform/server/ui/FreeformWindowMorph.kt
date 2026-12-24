@@ -16,12 +16,9 @@ import android.widget.ImageView
 import com.ys.freeform.server.util.dpToPx
 import kotlin.math.min
 
-/** Which end of a window morph shows the app icon instead of the live app content. */
+/** Whether a window morph starts from the floating app icon instead of the live app content. */
 enum class MorphIconMode {
     NONE,
-
-    /** Shrinking to the floating icon: the icon crossfades in as the copy lands. */
-    ICON_AT_END,
 
     /** Growing from the floating icon: the icon crossfades out while the content appears. */
     ICON_AT_START,
@@ -70,14 +67,6 @@ class WindowMorphOverlay internal constructor(
     fun setEndRect(rect: Rect) {
         if (released) return
         end = rect
-        if (iconMode != MorphIconMode.ICON_AT_END) return
-        val iconView = icon ?: return
-        iconView.layoutParams = (iconView.layoutParams as FrameLayout.LayoutParams).apply {
-            width = rect.width()
-            height = rect.height()
-            leftMargin = rect.left
-            topMargin = rect.top
-        }
     }
 
     /** Places the copy on the start to end line. */
@@ -96,8 +85,6 @@ class WindowMorphOverlay internal constructor(
         content.invalidateOutline()
         val iconAlpha = when (iconMode) {
             MorphIconMode.NONE -> 0f
-            MorphIconMode.ICON_AT_END ->
-                ((fraction - ICON_CROSSFADE_START) / (1f - ICON_CROSSFADE_START)).coerceIn(0f, 1f)
             MorphIconMode.ICON_AT_START ->
                 (1f - fraction / ICON_CROSSFADE_LENGTH).coerceIn(0f, 1f)
         }
@@ -148,10 +135,8 @@ class WindowMorphOverlay internal constructor(
 
     private companion object {
         const val TAG = "YS-Freeform/WindowMorph"
-        // The app icon only replaces the content near the end of the shrink (and near the start
-        // of the grow). Crossfading over the whole animation showed the icon stretched by the
-        // non-square window shape.
-        const val ICON_CROSSFADE_START = 0.65f
+        // The app icon only replaces the content near the start of the grow. Crossfading over the
+        // whole animation showed the icon stretched by the non-square window shape.
         const val ICON_CROSSFADE_LENGTH = 0.3f
     }
 }
@@ -222,7 +207,7 @@ object FreeformWindowMorph {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageDrawable(iconDrawable)
                 setPadding(iconPaddingPx, iconPaddingPx, iconPaddingPx, iconPaddingPx)
-                alpha = if (iconMode == MorphIconMode.ICON_AT_END) 0f else 1f
+                alpha = 1f
             }.also { iconView ->
                 overlay.addView(
                     iconView,

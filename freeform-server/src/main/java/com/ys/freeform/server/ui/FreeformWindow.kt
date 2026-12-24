@@ -224,8 +224,7 @@ class FreeformWindow(
         private const val ENTRY_SETTLE_CHECK_MS = 90L
         // The window does not animate its own bounds; a snapshot copy drawn in an overlay window
         // makes the visible motion. It is then cross-faded out onto the window at its final state.
-        private const val HANG_UP_ANIMATION_MS = 300L
-        private const val ICONIFY_ANIMATION_MS = 320L
+        private const val MORPH_ANIMATION_MS = 300L
         // Length of the cross-fade from the snapshot copy to the live window after the copy lands.
         private const val MORPH_REVEAL_MS = 220L
         // Part of the reveal spent showing the real window under the copy; the rest fades the copy.
@@ -1316,7 +1315,7 @@ class FreeformWindow(
         val endY = (if (freeformConfig.inHangUpY != NO_HANG_UP_POSITION)
             freeformConfig.inHangUpY else defaultY).coerceIn(minY, maxY)
 
-        animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
+        animateWindowMorph(MorphIconMode.NONE, MORPH_ANIMATION_MS) {
             freeformConfig.isHangUp = true
             minimizedCloseView.visibility = View.GONE
             topControlsView.visibility = View.GONE
@@ -1348,7 +1347,7 @@ class FreeformWindow(
         val endX = if (savedPosition.isSet) savedPosition.x else 0
         val endY = if (savedPosition.isSet) savedPosition.y else 0
 
-        animateWindowMorph(MorphIconMode.NONE, HANG_UP_ANIMATION_MS) {
+        animateWindowMorph(MorphIconMode.NONE, MORPH_ANIMATION_MS) {
             // Apply every visible and logical change only once the copy covers the window. The
             // miniature must look untouched between the tap and that swap.
             applyControlScale()
@@ -1498,7 +1497,7 @@ class FreeformWindow(
         val endY = (if (freeformConfig.inIconY != NO_HANG_UP_POSITION)
             freeformConfig.inIconY else defaultY).coerceIn(defaultY, maxY)
 
-        animateWindowMorph(MorphIconMode.ICON_AT_END, ICONIFY_ANIMATION_MS) {
+        animateWindowMorph(MorphIconMode.NONE, MORPH_ANIMATION_MS) {
             // Keep the window's look untouched until the copy covers it: removing the rounded
             // frame before the swap made the full window flash square at the start of the tap.
             freeformConfig.isIconified = true
@@ -1552,7 +1551,7 @@ class FreeformWindow(
         val endX = if (savedPosition.isSet) savedPosition.x else 0
         val endY = if (savedPosition.isSet) savedPosition.y else 0
 
-        animateWindowMorph(MorphIconMode.ICON_AT_START, ICONIFY_ANIMATION_MS) {
+        animateWindowMorph(MorphIconMode.ICON_AT_START, MORPH_ANIMATION_MS) {
             // As with minimizing, keep the icon badge untouched until the copy covers it.
             applyControlScale()
             freeformConfig.isIconified = false
