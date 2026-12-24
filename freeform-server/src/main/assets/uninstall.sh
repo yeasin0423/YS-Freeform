@@ -1,8 +1,125 @@
 #!/system/bin/sh
-# Best-effort cleanup when the module is removed. Some root managers do not run
-# this script, so the README also documents manual cleanup.
+# Cleanup when the module is removed. Magisk, KernelSU and APatch can run this
+# script early in boot, before the package service exists, so the package
+# uninstall is deferred to a persistent service.d script. service.d runs later
+# in the same boot once the module manager is up; if the root manager removed
+# the module while Android was already running, try the cleanup immediately.
 
-dumpsys deviceidle whitelist -com.ys.sidebar >/dev/null 2>&1 || true
-pm uninstall --user 0 com.ys.sidebar >/dev/null 2>&1 || true
-pm uninstall --user 0 com.ys.freeform >/dev/null 2>&1 || true
+CLEANUP_DIR=/data/adb/service.d
+CLEANUP_SCRIPT="$CLEANUP_DIR/ys-freeform-cleanup.sh"
+
+mkdir -p "$CLEANUP_DIR" 2>/dev/null
+
+cat > "$CLEANUP_SCRIPT" <<'EOF'
+#!/system/bin/sh
+# Deferred cleanup installed by YS-Freeform's uninstall.sh. Waits until
+# Android is booted, uninstalls the two normal user apps, and removes itself
+# and its log once both are gone.
+
+SELF=/data/adb/service.d/ys-freeform-cleanup.sh
+LOG=/data/adb/ys-freeform-uninstall.log
+CORE_PACKAGE=com.ys.freeform
+SIDEBAR_PACKAGE=com.ys.sidebar
+
+log() {
+    echo "[YS-Freeform] cleanup: $*" >> "$LOG" 2>/dev/null
+}
+
+pm_ready() {
+    pm path android >/dev/null 2>&1
+}
+
+package_installed() {
+    pm list packages 2>/dev/null | grep -Fxq "package:$1"
+}
+
+package_installed_for_user() {
+    pm list packages --user 0 2>/dev/null | grep -Fxq "package:$1"
+}
+
+uninstall_package() {
+    package_name="$1"
+    if ! package_installed "$package_name"; then
+        log "$package_name is not installed"
+        return 0
+    fi
+    if package_installed_for_user "$package_name"; then
+        output="$(pm uninstall --user 0 "$package_name" 2>&1)"
+        result=$?
+        log "pm uninstall --user 0 $package_name ($result): $(printf '%s' "$output" | tr '\n' ' ')"
+    fi
+    if package_installed "$package_name"; then
+        output="$(pm uninstall "$package_name" 2>&1)"
+        result=$?
+        log "pm uninstall $package_name ($result): $(printf '%s' "$output" | tr '\n' ' ')"
+    fi
+    if package_installed "$package_name"; then
+        log "$package_name is still installed"
+        return 1
+    fi
+    return 0
+}
+
+if [ "$1" = "--now" ]; then
+    if [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] || ! pm_ready; then
+        exit 0
+    fi
+else
+    waited=0
+    while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ "$waited" -lt 180 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    waited=0
+    while ! pm_ready && [ "$waited" -lt 60 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] || ! pm_ready; then
+        log "timed out waiting for Android; will retry next boot"
+        exit 1
+    fi
+fi
+
+log "starting cleanup"
+
+remaining=0
+uninstall_package "$SIDEBAR_PACKAGE" || remaining=1
+uninstall_package "$CORE_PACKAGE" || remaining=1
+dumpsys deviceidle whitelist -"$SIDEBAR_PACKAGE" >/dev/null 2>&1 || true
 rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
+
+if [ "$remaining" -eq 0 ]; then
+    log "both packages removed"
+    rm -f "$LOG" 2>/dev/null
+    rm -f "$SELF" 2>/dev/null
+else
+    log "some packages remain installed; keeping this script for retry"
+    exit 1
+fi
+EOF
+
+chmod 0755 "$CLEANUP_SCRIPT" 2>/dev/null
+chown 0:0 "$CLEANUP_SCRIPT" 2>/dev/null || true
+
+# Delete runtime files now as well; the deferred script repeats this after a
+# successful package cleanup and removes itself and its log.
+rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
+
+# Try now in case the root manager runs this script after Android has booted.
+# Otherwise service.d launches the persistent script later in this same boot.
+if [ -f "$CLEANUP_SCRIPT" ]; then
+    /system/bin/sh "$CLEANUP_SCRIPT" --now >/dev/null 2>&1 || true
+fi
+
+# If Android was already up but the synchronous pass could not finish (for
+# example PackageManager was still starting), leave a detached process to
+# complete it instead of waiting for the next boot. When Android is not up yet,
+# service.d handles the deferred script later in this boot.
+if [ -f "$CLEANUP_SCRIPT" ] && [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ]; then
+    if command -v setsid >/dev/null 2>&1; then
+        setsid /system/bin/sh "$CLEANUP_SCRIPT" </dev/null >/dev/null 2>&1 &
+    else
+        /system/bin/sh "$CLEANUP_SCRIPT" </dev/null >/dev/null 2>&1 &
+    fi
+fi

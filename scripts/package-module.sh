@@ -127,7 +127,8 @@ if printf '%s\n' "$entries" | grep -qE '^system(/|$)'; then
     exit 1
 fi
 for required in module.prop module.prop.bak entrypoint packages/android classes.dex \
-    zygisk/arm64-v8a.so apps/core.apk apps/sidebar.apk service.sh; do
+    zygisk/arm64-v8a.so apps/core.apk apps/sidebar.apk post-fs-data.sh service.sh \
+    uninstall.sh; do
     if ! printf '%s\n' "$entries" | grep -Fxq "$required"; then
         rm -f "$ZIP"
         echo "ERROR: $ZIP is missing $required" >&2

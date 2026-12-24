@@ -176,9 +176,14 @@ recognizes Magisk's built-in Zygisk plus enabled Zygisk Next, ReZygisk, and NeoZ
 ## Uninstallation
 
 Remove the module in Magisk / APatch / KernelSU and reboot. When the root manager runs the
-module's `uninstall.sh`, it uninstalls `com.ys.sidebar` and `com.ys.freeform`, removes the
-sidebar from the battery whitelist, and deletes `/data/system/ys_freeform` and
-`/data/adb/ys-freeform.log`.
+module's `uninstall.sh`, it installs a deferred cleanup script at
+`/data/adb/service.d/ys-freeform-cleanup.sh`. The root manager runs that script later in the
+same boot after Android has started, so the package service is ready before the script
+uninstalls `com.ys.sidebar` and `com.ys.freeform`, removes the sidebar from the battery
+whitelist, and deletes `/data/system/ys_freeform` and `/data/adb/ys-freeform.log`. The cleanup
+script and its temporary `/data/adb/ys-freeform-uninstall.log` are removed once both packages
+are gone; if a package could not be removed, the script stays in `service.d` and retries on the
+next boot.
 
 Some root managers do not run `uninstall.sh`. In that case, clean up manually from a root shell
 and reboot:
@@ -187,6 +192,7 @@ and reboot:
 pm uninstall --user 0 com.ys.sidebar
 pm uninstall --user 0 com.ys.freeform
 rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
+rm -f /data/adb/service.d/ys-freeform-cleanup.sh /data/adb/ys-freeform-uninstall.log
 ```
 
 ## Known limitations
