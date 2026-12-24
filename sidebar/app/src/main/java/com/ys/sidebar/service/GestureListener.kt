@@ -3,14 +3,12 @@ package com.ys.sidebar.service
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
-import com.ys.sidebar.utils.Logger
 
 /**
  * @author KindBrave
  * @since 2023/9/27
  */
 class GestureListener(private val callback: Callback) : MGestureManager.MGestureListener {
-    private val logger = Logger(TAG)
     private var initialTouchX = 0.0f
     private var initialTouchY = 0.0f
     private var isLongPress = false
@@ -40,7 +38,6 @@ class GestureListener(private val callback: Callback) : MGestureManager.MGesture
     }
 
     override fun onTouchEvent(event: MotionEvent) {
-        logger.d("onTouchEvent action=${event.action} x=${event.rawX} y=${event.rawY}")
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 initialTouchX = event.rawX

@@ -237,7 +237,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * @param positionY 触摸的y轴绝对位置
      */
     override fun moveSideline(xChanged: Int, yChanged: Int, touchX: Int, touchY: Int) {
-        logger.d("moveSideline xChanged=$xChanged yChanged=$yChanged x=$touchX y=$touchY")
         sidelinePositionX = if (touchX > screenWidth / 2) 1 else -1
         layoutParams.apply {
             x = sidelineX
