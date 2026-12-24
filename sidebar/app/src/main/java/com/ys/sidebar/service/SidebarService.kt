@@ -80,7 +80,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private val userSwitchObserver = object : UserSwitchObserver() {
         override fun onUserSwitchComplete(newUserId: Int) {
-            logger.d("onUserSwitchComplete($userId)")
+            logger.d("onUserSwitchComplete($newUserId)")
             if (!showSideline) return
             if (newUserId != userId) {
                 removeView()
@@ -133,6 +133,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return START_STICKY // this is just to skip the rest of the code
         }
 
+        if (serviceStarted) return START_STICKY
         logger.d("starting service for user $userId")
         viewModel = ServiceViewModel(application)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
