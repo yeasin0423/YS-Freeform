@@ -23,6 +23,8 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.android.internal.policy.SystemBarUtils
@@ -109,6 +111,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // right-hand buttons.
         private const val SIDELINE_MIN_WIDTH = 32
         private const val SIDELINE_TOUCH_INSET = 9
+        private const val SIDELINE_ANIMATION_MS = 300L
         // Distance between the drawn handle and the screen edge. The old fixed 14x224px pill
         // had its outer edge 13px in from the side of the screen.
         private const val PILL_EDGE_MARGIN = 13
@@ -431,12 +434,22 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun animateHideSideline() {
         logger.d("animateHideSideline")
-        sideLineView.animate().translationX(sidelinePositionX * 1.0f * sidelineWindowWidth).setDuration(300).start()
+        sideLineView.animate().cancel()
+        sideLineView.animate()
+            .translationX(sidelinePositionX * 1.0f * sidelineWindowWidth)
+            .setDuration(SIDELINE_ANIMATION_MS)
+            .setInterpolator(AccelerateInterpolator())
+            .start()
     }
 
     private fun animateShowSideline() {
         logger.d("animateShowSideline")
-        sideLineView.animate().translationX(0f).setDuration(300).start()
+        sideLineView.animate().cancel()
+        sideLineView.animate()
+            .translationX(0f)
+            .setDuration(SIDELINE_ANIMATION_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     private fun setIntSp(name: String, value: Int) {
