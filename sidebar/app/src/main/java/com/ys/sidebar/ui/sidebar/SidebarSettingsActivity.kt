@@ -1,6 +1,5 @@
 package com.ys.sidebar.ui.sidebar
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -25,7 +24,6 @@ class SidebarSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        showSettings = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
 
         setContent {
             SidebarTheme {
@@ -43,19 +41,5 @@ class SidebarSettingsActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        // The sidebar's gear opens this activity again while it is already running; land directly
-        // on the settings page instead of leaving the user on the pinned-app list.
-        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
-            showSettings = true
-        }
-    }
-
-    companion object {
-        /** Open straight to the window/gesture settings instead of the pinned-app list. */
-        const val EXTRA_OPEN_SETTINGS = "com.ys.sidebar.extra.OPEN_SETTINGS"
     }
 }

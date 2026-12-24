@@ -26,7 +26,6 @@ import com.ys.sidebar.app.SidebarApplication
 import com.ys.sidebar.bean.AppInfo
 import com.ys.sidebar.room.DatabaseRepository
 import com.ys.sidebar.room.SidebarAppsEntity
-import com.ys.sidebar.ui.sidebar.SidebarSettingsActivity
 import com.ys.sidebar.utils.Logger
 import com.ys.sidebar.utils.contains
 import com.ys.sidebar.utils.getBadgedIcon
@@ -233,16 +232,6 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     fun destroy() {
         logger.d("destroy")
         runCatching { viewModelScope.cancel() }
-    }
-
-    fun openSidebarSettings() {
-        appContext.startActivity(
-            Intent(appContext, SidebarSettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(SidebarSettingsActivity.EXTRA_OPEN_SETTINGS, true)
-            }
-        )
     }
 
     private fun registerAppPredictionCallback() {

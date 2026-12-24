@@ -103,7 +103,6 @@ class SidebarView(
                     SidebarComposeView(
                         viewModel = viewModel,
                         launchApp = { launchAppInFreeform(it) },
-                        closeSidebar = { removeView() },
                         modifier = Modifier
                             .fillMaxHeight()
                             .wrapContentWidth()

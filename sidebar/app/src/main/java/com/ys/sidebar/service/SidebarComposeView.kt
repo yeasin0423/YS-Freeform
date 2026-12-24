@@ -19,18 +19,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
-import com.ys.sidebar.R
 import com.ys.sidebar.bean.AppInfo
 
 @Composable
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
-    closeSidebar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
@@ -56,21 +52,6 @@ fun SidebarComposeView(
                         .padding(8.dp)
                         .clickable {
                             launchApp(viewModel.allAppActivity)
-                        }
-                )
-            }
-            item {
-                // Keep the settings entry near the top: the app list scrolls, and the previous
-                // pencil at the very bottom was easy to miss.
-                Icon(
-                    painter = painterResource(R.drawable.settings_24px),
-                    contentDescription = stringResource(R.string.sidebar_settings_description),
-                    modifier = Modifier
-                        .size(50.dp)
-                        .padding(10.dp)
-                        .clickable {
-                            viewModel.openSidebarSettings()
-                            closeSidebar()
                         }
                 )
             }
