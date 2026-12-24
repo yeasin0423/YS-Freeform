@@ -126,6 +126,7 @@ class ExitAnimationOverlay internal constructor(
     private fun remove() {
         if (released) return
         released = true
+        runCatching { image.animate().cancel() }
         runCatching { image.removeCallbacks(timeout) }
         runCatching { window.windowManager.removeViewImmediate(overlay) }
             .onFailure { Log.w(TAG, "could not remove the maximize overlay", it) }
