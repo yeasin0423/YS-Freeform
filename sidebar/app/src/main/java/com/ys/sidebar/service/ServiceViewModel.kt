@@ -73,7 +73,6 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
                 registerAppPredictionCallback()
             } else {
                 unregisterAppPredictionCallback()
-                predictedAppList.value = emptyList()
             }
         }
 
@@ -223,7 +222,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         logger.d("unregisterCallbacks")
         launcherApps.unregisterCallback(launcherAppsCallback)
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(sharedPrefsListener)
-        if (showPredictedApps) unregisterAppPredictionCallback()
+        unregisterAppPredictionCallback()
         appContext.unregisterReceiver(userProfileReceiver)
         viewModelScope.coroutineContext.cancelChildren()
         callbacksRegistered = false
@@ -235,11 +234,13 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     }
 
     private fun registerAppPredictionCallback() {
-        if (appPredictionManager == null) {
+        if (appPredictor != null) return
+        val manager = appPredictionManager
+        if (manager == null) {
             logger.e("appPredictionManager is null!")
             return
         }
-        appPredictor = appPredictionManager.createAppPredictionSession(
+        appPredictor = manager.createAppPredictionSession(
             AppPredictionContext.Builder(appContext)
                 .setUiSurface(PREDICTION_UI_SURFACE)
                 .setPredictedTargetCount(MAX_PREDICTED_APPS)
@@ -251,7 +252,12 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     }
 
     private fun unregisterAppPredictionCallback() {
-        appPredictor?.unregisterPredictionUpdates(appPredictionCallback)
+        appPredictor?.let { predictor ->
+            runCatching { predictor.unregisterPredictionUpdates(appPredictionCallback) }
+            runCatching { predictor.destroy() }
+        }
+        appPredictor = null
+        predictedAppList.value = emptyList()
     }
 
     private fun registerUserProfileReceiver() {
