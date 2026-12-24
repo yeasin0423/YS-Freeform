@@ -9,9 +9,9 @@ fi
 
 mkdir -p /data/system/ys_freeform || exit 1
 chown system:system /data/system/ys_freeform || exit 1
-chmod 0755 /data/system/ys_freeform || exit 1
+chmod 0700 /data/system/ys_freeform || exit 1
 cp "$MODPATH/classes.dex" /data/system/ys_freeform/freeform.dex || exit 1
 chown system:system /data/system/ys_freeform/freeform.dex || exit 1
-chmod 0644 /data/system/ys_freeform/freeform.dex || exit 1
+chmod 0600 /data/system/ys_freeform/freeform.dex || exit 1
 
 ui_print "- YS-Freeform system-server code installed"

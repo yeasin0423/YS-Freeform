@@ -48,6 +48,7 @@ class AllAppActivity: ComponentActivity() {
     private fun onClick(appInfo: AppInfo) {
         val intent = Intent(ACTION).apply {
             setPackage(PACKAGE)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             putExtra("packageName", appInfo.packageName)
             putExtra("activityName", appInfo.activityName)
             putExtra("userId", appInfo.userId)

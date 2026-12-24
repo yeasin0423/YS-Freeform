@@ -27,7 +27,10 @@ object SidebarOverlay {
      * application overlays, and to unhide windows that Settings has already hidden.
      */
     fun notifySystemPrepared(context: Context) {
-        val intent = Intent(ACTION_PREPARE).apply { setPackage(FREEFORM_PACKAGE) }
+        val intent = Intent(ACTION_PREPARE).apply {
+            setPackage(FREEFORM_PACKAGE)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+        }
         context.sendBroadcast(intent)
     }
 }
