@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Packages the Zygisk runtime, the system-server dex and the frontend APKs into a
-# single flashable Magisk/KernelSU module.
+# Packages the Zygisk runtime, the system-server dex and the unsigned release
+# frontend APKs into a single flashable Magisk/KernelSU/APatch module.
+#
+# The frontend APKs are installed as normal user apps by service.sh, so the
+# module must not ship a system/ overlay.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,17 +11,34 @@ BUILD="$ROOT/build"
 OUT="$BUILD/module"
 ZIP="$BUILD/YS-Freeform-Magisk.zip"
 
-find_apk() {
-    find "$1" -type f -name '*.apk' | head -n 1
+find_release_apk() {
+    local module_dir="$1"
+    find "$module_dir/build/outputs/apk/release" -maxdepth 1 -type f \
+        -name '*-release-unsigned.apk' 2>/dev/null | sort | head -n 1
 }
 
-SERVER_APK="$(find_apk "$ROOT/freeform-server/build/outputs/apk")"
-CORE_APK="$(find_apk "$ROOT/app/build/outputs/apk")"
-SIDEBAR_APK="$(find_apk "$ROOT/sidebar/app/build/outputs/apk")"
+require_apk() {
+    local apk="$1"
+    local label="$2"
+    if [ -z "$apk" ] || [ ! -f "$apk" ]; then
+        echo "ERROR: unsigned release APK not found for $label" >&2
+        exit 1
+    fi
+}
 
-for apk in "$SERVER_APK" "$CORE_APK" "$SIDEBAR_APK"; do
-    if [ -z "$apk" ]; then
-        echo "ERROR: expected APK not found" >&2
+SERVER_APK="$(find_release_apk "$ROOT/freeform-server")"
+CORE_APK="$(find_release_apk "$ROOT/app")"
+SIDEBAR_APK="$(find_release_apk "$ROOT/sidebar/app")"
+
+require_apk "$SERVER_APK" "freeform-server"
+require_apk "$CORE_APK" "core"
+require_apk "$SIDEBAR_APK" "sidebar"
+
+# The two frontend APKs ship unsigned so the user can sign both with the same
+# release key. Reject signed outputs (for example a debug APK) if one is passed.
+for apk in "$CORE_APK" "$SIDEBAR_APK"; do
+    if unzip -Z1 "$apk" | grep -qE '^META-INF/.*\.(RSA|DSA|EC)$'; then
+        echo "ERROR: $apk is already signed; expected an unsigned release APK" >&2
         exit 1
     fi
 done
@@ -39,7 +59,8 @@ else
     exit 1
 fi
 
-# Installer assets: update-binary, customize.d, post-fs-data.sh, sepolicy.rule.
+# Installer assets: update-binary, customize.d, post-fs-data.sh, service.sh,
+# uninstall.sh, sepolicy.rule.
 if [ -d "$OUT/server/assets" ]; then
     cp -a "$OUT/server/assets/." "$OUT/"
 fi
@@ -49,8 +70,8 @@ rm -rf "$OUT/server"
 cat > "$OUT/module.prop" <<'EOF'
 id=ys_freeform
 name=YS-Freeform
-version=3.0.6-Preview
-versionCode=3006
+version=4.2
+versionCode=42
 author=YS-Freeform contributors
 description=Standalone YS-Freeform freeform windowing for Android 16
 entrypoint=com.ys.freeform.server.ZygoteMain
@@ -75,19 +96,42 @@ done
 rm -rf "$MODPATH/customize.d"
 EOF
 
-# Frontend apps.
-mkdir -p "$OUT/system/priv-app/YSFreeform" "$OUT/system/priv-app/YSSidebar"
-cp "$CORE_APK" "$OUT/system/priv-app/YSFreeform/YSFreeform.apk"
-cp "$SIDEBAR_APK" "$OUT/system/priv-app/YSSidebar/YSSidebar.apk"
+# Frontend APKs. service.sh installs or updates these as normal user apps.
+mkdir -p "$OUT/apps"
+cp "$CORE_APK" "$OUT/apps/core.apk"
+cp "$SIDEBAR_APK" "$OUT/apps/sidebar.apk"
+chmod 0644 "$OUT/apps/core.apk" "$OUT/apps/sidebar.apk"
 
-mkdir -p "$OUT/system/etc/permissions"
-cp "$ROOT/app/src/main/privapp_allowlist_com.ys.freeform.xml" \
-    "$OUT/system/etc/permissions/privapp-permissions-ys-freeform.xml"
-cp "$ROOT/sidebar/app/src/main/privapp_allowlist_com.ys.sidebar.xml" \
-    "$OUT/system/etc/permissions/privapp-permissions-ys-sidebar.xml"
+# Android's APK packager does not preserve Unix modes, so restore executable
+# bits on the module shell scripts after extracting the server assets.
+for script in "$OUT"/*.sh "$OUT"/customize.d/*.sh; do
+    [ -f "$script" ] || continue
+    chmod 0755 "$script"
+done
 
-rm -f "$ZIP"
+if [ -e "$OUT/system" ]; then
+    echo "ERROR: refusing to package a system/ overlay" >&2
+    exit 1
+fi
+
+rm -f "$ZIP" "$ZIP.sha256"
 (cd "$OUT" && zip -qr "$ZIP" .)
-sha256sum "$ZIP" > "$ZIP.sha256"
+
+# Guard against an accidental system overlay or missing payload entry.
+entries="$(unzip -Z1 "$ZIP")"
+if printf '%s\n' "$entries" | grep -qE '^system(/|$)'; then
+    rm -f "$ZIP"
+    echo "ERROR: $ZIP contains a system/ entry" >&2
+    exit 1
+fi
+for required in module.prop entrypoint packages/android classes.dex \
+    zygisk/arm64-v8a.so apps/core.apk apps/sidebar.apk service.sh; do
+    if ! printf '%s\n' "$entries" | grep -Fxq "$required"; then
+        rm -f "$ZIP"
+        echo "ERROR: $ZIP is missing $required" >&2
+        exit 1
+    fi
+done
 
 echo "Built $ZIP"
+sha256sum "$ZIP"

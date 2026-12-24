@@ -36,11 +36,11 @@ jobs:
           python3 scripts/normalize-sdk-package-xml.py "$ANDROID_HOME"
 
       - name: Build core and system-server module
-        run: ./gradlew :app:assembleDebug :freeform-server:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleRelease :freeform-server:assembleRelease --stacktrace
 
       - name: Build sidebar
         working-directory: sidebar
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Package flashable module
         run: bash scripts/package-module.sh
@@ -53,18 +53,11 @@ jobs:
           find sidebar/app/build/outputs -maxdepth 4 -type f 2>/dev/null || true
           find build -maxdepth 2 -type f 2>/dev/null || true
 
+      - name: Print module checksum
+        run: sha256sum build/YS-Freeform-Magisk.zip
+
       - name: Upload flashable module
         uses: actions/upload-artifact@v7
         with:
           name: ys-freeform-magisk
-          path: |
-            build/YS-Freeform-Magisk.zip
-            build/YS-Freeform-Magisk.zip.sha256
-
-      - name: Upload APKs
-        uses: actions/upload-artifact@v7
-        with:
-          name: ys-freeform-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            sidebar/app/build/outputs/apk/debug/*.apk
+          path: build/YS-Freeform-Magisk.zip
