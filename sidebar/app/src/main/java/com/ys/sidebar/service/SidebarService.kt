@@ -427,7 +427,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }
 
-        sidebarView?.removeView() ?: logger.d("sidebarView is null")
+        sidebarView?.removeView(animate = false) ?: logger.d("sidebarView is null")
     }
 
     private fun animateHideSideline() {

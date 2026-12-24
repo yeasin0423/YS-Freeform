@@ -1,6 +1,8 @@
 package com.ys.sidebar.service
 
 import android.annotation.SuppressLint
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -13,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -55,7 +58,8 @@ class SidebarView(
     private var sidebarPositionX = 0
     private var sidebarPositionY = 0
     private var isShowing = false
-    private var isRemoved = false
+    private var isClosing = false
+    private var disposed = false
     private var slideAnimator: ValueAnimator? = null
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val layoutParams = LayoutParams()
@@ -68,6 +72,7 @@ class SidebarView(
 
     companion object {
         private const val OFFSET_X = 90
+        private const val PANEL_ANIMATION_MS = 300L
         private const val PACKAGE = "com.ys.freeform"
         private const val ACTION = "com.ys.freeform.START_FREEFORM"
         private const val TAG = "SidebarView"
@@ -125,7 +130,7 @@ class SidebarView(
 
     @SuppressLint("ClickableViewAccessibility")
     fun showView() {
-        if (isShowing || isRemoved) return
+        if (isShowing || isClosing) return
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -167,7 +172,7 @@ class SidebarView(
                 SidebarOverlay.notifySystemPrepared(context)
             }.onFailure {
                 logger.e("wm.addView failed, bail out", it)
-                removeView()
+                removeView(animate = false)
             }
         }
     }
@@ -178,40 +183,104 @@ class SidebarView(
     }
 
     private fun slidePanelIn(targetX: Int) {
-        slideAnimator?.cancel()
+        cancelSlideAnimation()
         val startX = layoutParams.x
-        slideAnimator = ValueAnimator.ofInt(startX, targetX).apply {
-            duration = 300
+        val animation = ValueAnimator.ofInt(startX, targetX).apply {
+            duration = PANEL_ANIMATION_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener { animator ->
-                layoutParams.x = animator.animatedValue as Int
-                runCatching {
-                    windowManager.updateViewLayout(composeView, layoutParams)
-                }.onFailure { error ->
-                    logger.e("failed to animate sidebar position: ${error.message}")
-                }
+                applyPanelX(animator.animatedValue as Int)
             }
-            start()
+        }
+        slideAnimator = animation
+        animation.start()
+    }
+
+    private fun slidePanelOut(targetX: Int, done: () -> Unit) {
+        cancelSlideAnimation()
+        val startX = layoutParams.x
+        val endX = targetX + sidebarPositionX * panelSlideDistance()
+        val animation = ValueAnimator.ofInt(startX, endX).apply {
+            duration = PANEL_ANIMATION_MS
+            interpolator = AccelerateInterpolator()
+            addUpdateListener { animator ->
+                applyPanelX(animator.animatedValue as Int)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (slideAnimator !== animation) return
+                    slideAnimator = null
+                    done()
+                }
+            })
+        }
+        // Publish before starting: with the animation scale at zero the animator finishes
+        // inside start(), and the end callback has to recognise it.
+        slideAnimator = animation
+        animation.start()
+    }
+
+    private fun applyPanelX(x: Int) {
+        layoutParams.x = x
+        runCatching {
+            windowManager.updateViewLayout(composeView, layoutParams)
+        }.onFailure { error ->
+            logger.e("failed to animate sidebar position: ${error.message}")
         }
     }
 
-    fun removeView() {
-        if (isRemoved) return
-
-        logger.d("removeView")
-        isRemoved = true
-        isShowing = false
-        slideAnimator?.cancel()
+    private fun cancelSlideAnimation() {
+        val animator = slideAnimator
         slideAnimator = null
+        animator?.cancel()
+    }
+
+    fun removeView(animate: Boolean = true) {
+        if (disposed) return
+        if (isClosing) {
+            if (animate) return
+            // An immediate removal (service teardown) supersedes an in-flight close animation.
+            cancelSlideAnimation()
+            handler.post { finishRemove() }
+            return
+        }
+
+        logger.d("removeView animate=$animate")
+        isShowing = false
+        isClosing = true
+        if (!animate) {
+            cancelSlideAnimation()
+            handler.post { finishRemove() }
+            return
+        }
         handler.post {
+            if (disposed) return@post
+            if (composeView.parent == null) {
+                finishRemove()
+                return@post
+            }
+            slidePanelOut(sidebarTargetX()) { finishRemove() }
+        }
+    }
+
+    private fun finishRemove() {
+        if (disposed) return
+        disposed = true
+        cancelSlideAnimation()
+        if (composeView.parent != null) {
             runCatching {
                 windowManager.removeViewImmediate(composeView)
             }.onFailure {
                 logger.e("wm.removeViewImmediate failed", it)
             }
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-            callback.onRemove()
         }
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        callback.onRemove()
+    }
+
+    private fun sidebarTargetX(): Int {
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        return sidebarPositionX * (screenWidth / 2 - OFFSET_X)
     }
 
     fun updateSidebarPosition() {
@@ -233,7 +302,7 @@ class SidebarView(
         layoutParams.apply {
             width = LayoutParams.WRAP_CONTENT
             height = sidebarHeight
-            x = sidebarPositionX * (screenWidth / 2 - OFFSET_X)
+            x = sidebarTargetX()
             y = sidebarPositionY
         }
 
