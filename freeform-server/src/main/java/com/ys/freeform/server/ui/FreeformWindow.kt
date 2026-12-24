@@ -96,9 +96,12 @@ class FreeformWindow(
     private var entryAnimationArmed = false
     private var entryAnimationArmedAt = 0L
     private var entryAnimationScheduled = false
-    /** Size of the first real frame; used to wait until a late relayout has stopped changing it. */
+    /** Size and position of the first real frame; waits until a late relayout stops changing them. */
     private var entryAnimationFrameWidth = 0
     private var entryAnimationFrameHeight = 0
+    private var entryAnimationFrameLeft = 0
+    private var entryAnimationFrameTop = 0
+    private val entryAnimationLocation = IntArray(2)
     /** Drives the minimize/iconify/restore copy; also the guard against re-entering a morph. */
     private var windowMorphAnimator: ValueAnimator? = null
     /** Snapshot copy shown while the real frame is hidden during a minimize/iconify transition. */
@@ -219,9 +222,9 @@ class FreeformWindow(
         private const val ENTRY_ANIMATION_TIMEOUT_MS = 2500L
         // Minimum time between issuing the task move and shrinking the entry copy, so the first
         // (often empty) frame of the reflowed app is not what the animation shows.
-        private const val ENTRY_MIN_FRAME_DELAY_MS = 90L
-        // How long the window must keep the same size before the entry morph may start.
-        private const val ENTRY_SETTLE_CHECK_MS = 90L
+        private const val ENTRY_MIN_FRAME_DELAY_MS = 64L
+        // How long the window must keep the same size and position before the morph may start.
+        private const val ENTRY_SETTLE_CHECK_MS = 64L
         // The window does not animate its own bounds; a snapshot copy drawn in an overlay window
         // makes the visible motion. It is then cross-faded out onto the window at its final state.
         private const val MORPH_ANIMATION_MS = 300L
@@ -307,11 +310,15 @@ class FreeformWindow(
         val overlay = entryOverlay ?: return
         if (entryAnimationScheduled) return
         entryAnimationScheduled = true
-        // Remember the size of the first real frame. The moved app often re-requests its
-        // orientation (and therefore resizes this window) a few frames later; morphing onto the
-        // old bounds made the copy jump right as the window buttons appeared.
-        entryAnimationFrameWidth = freeformRootView.width
-        entryAnimationFrameHeight = freeformRootView.height
+        // Remember the size and screen position of the first real frame. The moved app often
+        // re-requests its orientation (and therefore resizes/moves this window) a few frames
+        // later; morphing onto the old bounds made the copy jump right as the buttons appeared.
+        val root = freeformRootView
+        entryAnimationFrameWidth = root.width
+        entryAnimationFrameHeight = root.height
+        root.getLocationOnScreen(entryAnimationLocation)
+        entryAnimationFrameLeft = entryAnimationLocation[0]
+        entryAnimationFrameTop = entryAnimationLocation[1]
         // The very first buffer can still be an empty frame while the moved task is being laid
         // out. Hold the fullscreen copy a moment longer so the morph starts from real content.
         val elapsed = SystemClock.uptimeMillis() - entryAnimationArmedAt
@@ -333,15 +340,33 @@ class FreeformWindow(
             entryAnimationScheduled = false
             return
         }
-        if (root.width != entryAnimationFrameWidth || root.height != entryAnimationFrameHeight) {
+        root.getLocationOnScreen(entryAnimationLocation)
+        val left = entryAnimationLocation[0]
+        val top = entryAnimationLocation[1]
+        if (root.width != entryAnimationFrameWidth || root.height != entryAnimationFrameHeight ||
+            left != entryAnimationFrameLeft || top != entryAnimationFrameTop
+        ) {
             entryAnimationFrameWidth = root.width
             entryAnimationFrameHeight = root.height
+            entryAnimationFrameLeft = left
+            entryAnimationFrameTop = top
             handler.postDelayed({ startEntryAnimationWhenSettled(overlay) }, ENTRY_SETTLE_CHECK_MS)
             return
         }
         if (overlay.start()) {
+            // Keep tracking the running overlay until it removes itself; destroy/removeView must
+            // still be able to cancel it during the animation. Refresh the safety timeout because
+            // the morph starts after the initial frame wait.
             handler.removeCallbacks(entryAnimationTimeout)
-            entryOverlay = null
+            if (entryOverlay === overlay) {
+                handler.postDelayed(entryAnimationTimeout, ENTRY_ANIMATION_TIMEOUT_MS)
+                slog(
+                    TAG,
+                    "entry morph start t=${SystemClock.uptimeMillis()}" +
+                        " rect=($left,$top ${root.width}x${root.height})" +
+                        " screen=${defaultDisplayWidth}x$defaultDisplayHeight"
+                )
+            }
         } else {
             entryAnimationScheduled = false
         }
@@ -361,7 +386,11 @@ class FreeformWindow(
                     // the display transition and the empty frame flashes on screen.
                     val snapshot = FreeformEntryAnimation.captureTaskSnapshot(appConfig.taskId)
                     if (snapshot != null) {
-                        entryOverlay = FreeformEntryAnimation.showOverlay(this, snapshot)
+                        entryOverlay = FreeformEntryAnimation.showOverlay(this, snapshot) { finished ->
+                            if (entryOverlay === finished) entryOverlay = null
+                            handler.removeCallbacks(entryAnimationTimeout)
+                            slog(TAG, "entry morph end t=${SystemClock.uptimeMillis()}")
+                        }
                         if (entryOverlay != null) {
                             handler.postDelayed(entryAnimationTimeout, ENTRY_ANIMATION_TIMEOUT_MS)
                         }
