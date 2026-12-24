@@ -16,9 +16,9 @@ import java.util.Set;
 
 /**
  * Makes the sidebar's overlay windows survive the "hide non-system overlays" flag that Settings
- * and other system screens set. {@code SYSTEM_APPLICATION_OVERLAY} is a signature permission, so a
- * priv-app cannot request it; instead the system-server process (which already has it) marks the
- * sidebar's window sessions as being allowed to create system application overlays.
+ * and other system screens set. {@code SYSTEM_APPLICATION_OVERLAY} is a signature permission, so
+ * a regular app cannot request it; instead the system-server process (which already has it) marks
+ * the sidebar's window sessions as being allowed to create system application overlays.
  *
  * <p>The sidebar adds its windows with {@code PRIVATE_FLAG_SYSTEM_APPLICATION_OVERLAY}. Window
  * manager only honours that flag when the owning session has {@code

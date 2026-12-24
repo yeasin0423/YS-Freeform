@@ -21,6 +21,8 @@ system-server integration into a flashable Magisk / KernelSU / APatch module.
 - **Sidebar launcher.** A sidebar with an app picker opens apps directly in freeform.
 - **Standalone service.** Registers its own `ys_freeform` Binder service, so it can coexist
   with a freeform service shipped by the ROM.
+- **Normal user-app install.** The core and sidebar APKs are installed from the module as
+  regular user apps, with no `system/` overlay mount.
 
 ### Window gestures
 
@@ -60,36 +62,146 @@ Builds are performed through GitHub Actions; no local Android SDK setup is requi
 
 1. Push the repository to GitHub.
 2. Open **Actions → Build YS-Freeform → Run workflow**.
-3. Download the `ys-freeform-magisk` artifact after the run completes.
+3. Download the `ys-freeform-magisk` artifact after the run completes. It contains the single
+   flashable file `YS-Freeform-Magisk.zip`; the workflow log prints its SHA-256 checksum.
 
-The workflow builds the core app, the Zygisk system-server module, and the sidebar, then
-packages them with `scripts/package-module.sh` into `YS-Freeform-Magisk.zip` and publishes a
-SHA-256 checksum.
+The workflow builds release variants of the core app, the Zygisk system-server module, and the
+sidebar, then packages them with `scripts/package-module.sh`. Only `YS-Freeform-Magisk.zip` is
+published; no standalone APK artifact is uploaded.
+
+The module contains two **unsigned release APKs**:
+
+- `apps/core.apk`
+- `apps/sidebar.apk`
+
+The system-server APK is never shipped as an APK; only its dex, Zygisk native library, and
+installer assets are packaged.
+
+### Signing the APKs
+
+Both APKs must be signed before flashing. Sign them with the **same key**, because the sidebar
+uses the signature-level `com.ys.permission.START_FREEFORM` permission defined by the core app.
+Keep the keystore safe: future updates must be signed with the same key to update in place.
+
+Generate a release key once if you do not already have one:
+
+```sh
+keytool -genkeypair -keystore ys-freeform-release.jks -alias ysfreeform \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Unpack the module and sign both APKs:
+
+```sh
+unzip YS-Freeform-Magisk.zip -d ys-freeform
+
+apksigner sign --ks ys-freeform-release.jks --ks-key-alias ysfreeform \
+  --v4-signing-enabled false \
+  --out ys-freeform/apps/core.apk.signed ys-freeform/apps/core.apk
+mv ys-freeform/apps/core.apk.signed ys-freeform/apps/core.apk
+
+apksigner sign --ks ys-freeform-release.jks --ks-key-alias ysfreeform \
+  --v4-signing-enabled false \
+  --out ys-freeform/apps/sidebar.apk.signed ys-freeform/apps/sidebar.apk
+mv ys-freeform/apps/sidebar.apk.signed ys-freeform/apps/sidebar.apk
+```
+
+Verify that both APKs report the same certificate SHA-256 digest:
+
+```sh
+apksigner verify --print-certs ys-freeform/apps/core.apk
+apksigner verify --print-certs ys-freeform/apps/sidebar.apk
+```
+
+Repack the module, keeping the `apps/` paths and executable bits on `*.sh` files:
+
+```sh
+cd ys-freeform
+zip -r ../YS-Freeform-Magisk-signed.zip . -x '*.idsig'
+```
+
+The resulting zip can be renamed to `YS-Freeform-Magisk.zip` and flashed. If you repack on a
+system that does not preserve Unix permissions (for example some Windows tools), make sure all
+`*.sh` files remain executable.
 
 ## Installation
 
-1. Download `YS-Freeform-Magisk.zip`.
+### Fresh install
+
+1. Download and sign `YS-Freeform-Magisk.zip` as described above.
 2. Flash it in Magisk, APatch, or KernelSU.
 3. Reboot.
-4. Open the **YS-Freeform Sidebar** app and enable the sidebar.
-5. Grant the overlay permission if prompted.
+4. Open the **YS-Freeform Sidebar** app once, enable the sidebar, and configure it.
 
-The module installs the APKs under `/system/priv-app/`, copies the system-server dex to
-`/data/system/ys_freeform/freeform.dex`, and registers its Zygisk native library.
+### Migrating from the 3.x priv-app module
+
+The frontend apps moved from privileged system apps to normal user apps, and the signing key
+changes from the debug key to your release key, so old app data cannot be carried over.
+
+1. Remove the old YS-Freeform module in Magisk / APatch / KernelSU.
+2. Reboot.
+3. Uninstall the old `com.ys.freeform` and `com.ys.sidebar` apps if they are still listed.
+4. Flash the signed new module and reboot.
+5. Open the sidebar app and configure it again.
+
+### What the module does at boot
+
+- Copies the system-server dex to `/data/system/ys_freeform/freeform.dex` and registers the
+  Zygisk native library.
+- Installs or updates `com.ys.freeform` from `apps/core.apk` and `com.ys.sidebar` from
+  `apps/sidebar.apk` when missing or when the bundled APK differs from the installed one.
+- Grants the `SYSTEM_ALERT_WINDOW` appop to both apps, and grants `WRITE_SECURE_SETTINGS` and
+  `INTERACT_ACROSS_USERS` to the sidebar.
+- Allows background execution and activity for the sidebar and adds it to the battery
+  optimization whitelist (unrestricted battery usage).
+- Starts the sidebar service as user 0. The `BOOT_COMPLETED` receiver remains as a secondary
+  trigger, and the service is sticky.
+- Updates the module description with the current Zygisk injection status.
+
+## Module status
+
+`module.prop` is reset to its clean description during early boot and then updated by
+`service.sh` after boot with one of these values:
+
+- `✅ Zygisk injected — YS-Freeform is working` — the system-server adapter and Binder service
+  initialized successfully.
+- `❌ Zygisk is not enabled` — no enabled Zygisk provider was detected.
+- `❌ Zygisk is enabled but injection failed` — an enabled Zygisk provider was detected, but the
+  success marker was not written.
+
+The success marker is `/data/system/ys_freeform/zygisk-injected`, written only after the
+system-server integration has fully initialized. Provider detection is best-effort and
+recognizes Magisk's built-in Zygisk plus enabled Zygisk Next, ReZygisk, and NeoZygisk modules.
 
 ## Uninstallation
 
-Remove the module in Magisk / APatch / KernelSU and reboot. The installed APKs and the Zygisk
-library are removed with the module. If you also want to remove runtime state, delete
-`/data/system/ys_freeform/` and `/data/adb/ys-freeform.log`.
+Remove the module in Magisk / APatch / KernelSU and reboot. When the root manager runs the
+module's `uninstall.sh`, it uninstalls `com.ys.sidebar` and `com.ys.freeform`, removes the
+sidebar from the battery whitelist, and deletes `/data/system/ys_freeform` and
+`/data/adb/ys-freeform.log`.
+
+Some root managers do not run `uninstall.sh`. In that case, clean up manually from a root shell
+and reboot:
+
+```sh
+pm uninstall --user 0 com.ys.sidebar
+pm uninstall --user 0 com.ys.freeform
+rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
+```
 
 ## Known limitations
 
-- **Platform signing is not available.** The APKs are debug-signed. Signature permissions
-  shared between the core and sidebar apps work because both use the same key, but
-  privileged permissions that require the platform certificate are not granted.
-- **`INTERACT_ACROSS_USERS` may be unavailable.** The sidebar degrades to the current user
-  when the permission is not granted.
+- **User signing is required.** The APKs inside the module are unsigned release builds. Both
+  must be signed with the same key, and the module cannot install them until that is done.
+- **The apps are not privileged.** They run as normal user apps. `INTERACT_ACROSS_USERS_FULL`
+  is not requested; the sidebar degrades to the current user when `INTERACT_ACROSS_USERS` is
+  unavailable.
+- **Module status is best-effort.** Unrecognized Zygisk providers are reported as not enabled
+  when injection did not succeed; the success marker is authoritative for a working install.
+- **Root hiding is outside the module.** YS-Freeform no longer ships a `system/` overlay, which
+  removes its module mount traces. Remaining root, APatch, Zygisk, or mount traces from other
+  components are not hidden by this module; use HMA or your root manager's own features for
+  package hiding. The module does not add package-hiding or native file-hiding hooks.
 - **Secure-content listener is optional.** It is registered reflectively and skipped on
   builds that do not expose `DisplaySecureContentListener`.
 - **Android 16 reflection assumptions.** `ZygoteMain` reads `DisplayManagerService` fields
@@ -99,12 +211,20 @@ library are removed with the module. If you also want to remove runtime state, d
 
 ## Troubleshooting
 
-- Check `/data/adb/ys-freeform.log` for module startup messages.
-- Check `/data/system/ys_freeform/ys-freeform.log` for system-server messages. The log is
-  truncated at every boot.
+- Check `/data/adb/ys-freeform.log` for module startup, APK install, permission, and
+  auto-start messages. It is restricted to root (`0600`) and truncated every boot.
+- Check `/data/system/ys_freeform/ys-freeform.log` for system-server messages. It is restricted
+  to `system` (`0600`) and truncated at every boot.
 - Check `logcat` for the `YS-Freeform/` tag.
-- If the module does not activate, confirm Zygisk is enabled and the device is ARM64.
-- If the sidebar does not start, confirm the overlay permission is granted.
+- If the module description says Zygisk is not enabled, confirm your Zygisk provider is
+  enabled and the device is ARM64.
+- If the module description says injection failed, check the system-server log and `logcat` for
+  `ZygoteMain` errors and confirm Zygisk is injecting into `system_server`.
+- If the APKs do not install, check `/data/adb/ys-freeform.log` for a `pm install` error such
+  as a signature mismatch, then uninstall the old `com.ys.freeform` and `com.ys.sidebar` apps
+  and reboot.
+- If the sidebar does not start, confirm it is not battery-restricted, the overlay appop is
+  granted, and check `/data/adb/ys-freeform.log` for `am start-service` output.
 
 ## License
 
