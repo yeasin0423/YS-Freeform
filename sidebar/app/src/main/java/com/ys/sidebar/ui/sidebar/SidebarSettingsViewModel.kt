@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.HandlerExecutor
 import android.os.Looper
 import android.os.Process
-import android.os.UserHandle
 import android.os.UserManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider

@@ -18,14 +18,12 @@ import android.os.Looper
 import android.os.IBinder
 import android.os.Process
 import android.os.ServiceManager
-import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.android.internal.policy.SystemBarUtils
 import com.ys.sidebar.R

@@ -5,7 +5,6 @@ import android.app.IActivityTaskManager;
 import android.content.Context;
 import android.hardware.input.IInputManager;
 import android.os.ServiceManager;
-import android.util.Log;
 import android.view.IWindowManager;
 
 public class SystemServiceHolder {

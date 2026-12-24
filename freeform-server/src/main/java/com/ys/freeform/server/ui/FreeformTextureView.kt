@@ -2,8 +2,6 @@ package com.ys.freeform.server.ui
 
 import android.content.Context
 import android.util.AttributeSet
-import android.util.Log
-import android.view.MotionEvent
 import android.view.TextureView
 
 /**
@@ -12,21 +10,4 @@ import android.view.TextureView
  */
 class FreeformTextureView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
-) : TextureView(context, attrs) {
-
-    companion object {
-        private const val TAG = "YS-Freeform/FreeformTextureView"
-    }
-
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        return super.dispatchGenericMotionEvent(event)
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
-        return super.dispatchTouchEvent(event)
-    }
-
-    override fun dispatchGenericPointerEvent(event: MotionEvent?): Boolean {
-        return super.dispatchGenericPointerEvent(event)
-    }
-}
+) : TextureView(context, attrs)

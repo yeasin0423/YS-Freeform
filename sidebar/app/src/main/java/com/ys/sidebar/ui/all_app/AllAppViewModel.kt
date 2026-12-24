@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Collections
-import java.util.Locale
 
 /**
  * @author KindBrave

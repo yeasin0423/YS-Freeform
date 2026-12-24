@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.ys.sidebar.service.SidebarService
 import com.ys.sidebar.utils.Logger
-import java.util.logging.Handler
 
 /**
  * @author KindBrave
