@@ -1,7 +1,11 @@
 package com.ys.freeform.server;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.database.ContentObserver;
+import android.net.Uri;
 import android.os.Handler;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Display;
@@ -29,14 +33,13 @@ import java.util.ArrayList;
  * (pinch, three-finger scroll, tap, hold) is replayed in order and continues normally.
  *
  * <p>The filter runs on the input dispatcher thread, so it reads no settings and does no I/O
- * there: {@link #refreshSettings()} runs on the UI service handler and publishes the values the
- * filter needs. If anything goes wrong the event is forwarded and the stream is reset, which keeps
- * input working even in a partially broken state.
+ * there: a settings observer on the UI service handler publishes updated values for the filter
+ * whenever the user changes them. If anything goes wrong the event is forwarded and the stream is
+ * reset, which keeps input working even in a partially broken state.
  */
 public final class FreeformInputFilter extends IInputFilter.Stub {
     private static final String TAG = "YS-Freeform/InputFilter";
 
-    private static final long SETTINGS_REFRESH_MS = 1000L;
     // Ignore a second swipe shortly after a successful one: the task/display transition is still
     // running, and a second window would otherwise replace the first one immediately.
     private static final long TRIGGER_COOLDOWN_MS = 800L;
@@ -69,6 +72,9 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private final Runnable onLost;
     /** {@code MotionEvent.getDisplayId()} is hidden from the public SDK, so resolve it once. */
     private final Method displayIdMethod;
+    private final ContentObserver settingsObserver;
+    private final ArrayList<Uri> observedSettings = new ArrayList<>();
+    private boolean observingSettings;
 
     private volatile IInputFilterHost host;
 
@@ -98,6 +104,12 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         this.trigger = trigger;
         this.onLost = onLost;
         this.displayIdMethod = findDisplayIdMethod();
+        this.settingsObserver = new ContentObserver(handler) {
+            @Override
+            public void onChange(boolean selfChange) {
+                refreshSettings();
+            }
+        };
     }
 
     private static Method findDisplayIdMethod() {
@@ -174,6 +186,7 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             // Accessibility can install its filter after boot and take the single slot from us.
             // Fall back to the monitor instead of silently losing the gesture.
             installed = null;
+            stopRefreshing();
             resetStream();
             Log.w(TAG, "input filter was replaced; re-evaluating gesture detection");
             handler.post(onLost);
@@ -491,15 +504,38 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     }
 
     private void startRefreshing() {
-        handler.post(new Runnable() {
-            @Override
-            public void run() {
-                refreshSettings();
-                if (installed == FreeformInputFilter.this) {
-                    handler.postDelayed(this, SETTINGS_REFRESH_MS);
-                }
+        if (observingSettings) return;
+        refreshSettings();
+        try {
+            ContentResolver resolver = context.getContentResolver();
+            if (observedSettings.isEmpty()) {
+                observedSettings.add(Settings.Global.getUriFor(
+                        FreeformSettings.KEY_GESTURE_ENABLED));
+                observedSettings.add(Settings.Global.getUriFor(
+                        FreeformSettings.KEY_GESTURE_POINTERS));
+                observedSettings.add(Settings.Global.getUriFor(
+                        FreeformSettings.KEY_GESTURE_DISTANCE_DP));
+                observedSettings.add(Settings.Global.getUriFor(
+                        FreeformSettings.KEY_GESTURE_DURATION_MS));
             }
-        });
+            for (Uri uri : observedSettings) {
+                resolver.registerContentObserver(uri, false, settingsObserver);
+            }
+            observingSettings = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "could not observe the gesture settings", error);
+            stopRefreshing();
+        }
+    }
+
+    private void stopRefreshing() {
+        if (observedSettings.isEmpty()) return;
+        observingSettings = false;
+        try {
+            context.getContentResolver().unregisterContentObserver(settingsObserver);
+        } catch (Throwable error) {
+            Log.w(TAG, "could not stop observing the gesture settings", error);
+        }
     }
 
     /**
