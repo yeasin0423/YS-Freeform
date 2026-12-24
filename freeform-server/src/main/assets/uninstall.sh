@@ -13,8 +13,9 @@ mkdir -p "$CLEANUP_DIR" 2>/dev/null
 cat > "$CLEANUP_SCRIPT" <<'EOF'
 #!/system/bin/sh
 # Deferred cleanup installed by YS-Freeform's uninstall.sh. Waits until
-# Android is booted, uninstalls the two normal user apps, and removes itself
-# and its log once both are gone.
+# Android is booted, uninstalls the two normal user apps, clears the
+# ys_freeform_* Settings.Global entries, and removes itself and its log once
+# both packages are gone.
 
 SELF=/data/adb/service.d/ys-freeform-cleanup.sh
 LOG=/data/adb/ys-freeform-uninstall.log
@@ -60,6 +61,20 @@ uninstall_package() {
     return 0
 }
 
+clear_settings() {
+    settings list global 2>/dev/null | while IFS='=' read -r key value; do
+        case "$key" in
+            ys_freeform_*)
+                if settings delete global "$key" >/dev/null 2>&1; then
+                    log "deleted global setting $key"
+                else
+                    log "could not delete global setting $key"
+                fi
+                ;;
+        esac
+    done
+}
+
 if [ "$1" = "--now" ]; then
     if [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] || ! pm_ready; then
         exit 0
@@ -87,6 +102,7 @@ remaining=0
 uninstall_package "$SIDEBAR_PACKAGE" || remaining=1
 uninstall_package "$CORE_PACKAGE" || remaining=1
 dumpsys deviceidle whitelist -"$SIDEBAR_PACKAGE" >/dev/null 2>&1 || true
+clear_settings
 rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
 
 if [ "$remaining" -eq 0 ]; then
