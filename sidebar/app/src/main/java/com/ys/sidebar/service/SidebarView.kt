@@ -256,7 +256,9 @@ class SidebarView(
                 finishRemove()
                 return@post
             }
-            slidePanelOut(sidebarTargetX()) { finishRemove() }
+            slidePanelOut(sidebarTargetX(context.resources.displayMetrics.widthPixels)) {
+                finishRemove()
+            }
         }
     }
 
@@ -275,10 +277,8 @@ class SidebarView(
         callback.onRemove()
     }
 
-    private fun sidebarTargetX(): Int {
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        return sidebarPositionX * (screenWidth / 2 - OFFSET_X)
-    }
+    private fun sidebarTargetX(screenWidth: Int): Int =
+        sidebarPositionX * (screenWidth / 2 - OFFSET_X)
 
     fun updateSidebarPosition() {
         val screenWidth = context.resources.displayMetrics.widthPixels
@@ -299,7 +299,7 @@ class SidebarView(
         layoutParams.apply {
             width = LayoutParams.WRAP_CONTENT
             height = sidebarHeight
-            x = sidebarTargetX()
+            x = sidebarTargetX(screenWidth)
             y = sidebarPositionY
         }
 
