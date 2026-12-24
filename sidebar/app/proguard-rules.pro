@@ -1,20 +1,18 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Hidden framework APIs are compiled against compileOnly stubs; the real classes
+# are provided by the device bootclasspath.
+-dontwarn android.app.IActivityManager**
+-dontwarn android.app.IUserSwitchObserver**
+-dontwarn android.app.UserSwitchObserver**
+-dontwarn android.app.prediction.**
+-dontwarn android.os.HandlerExecutor**
+-dontwarn android.os.ServiceManager**
+-dontwarn com.android.internal.policy.SystemBarUtils**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Hidden framework callbacks are dispatched by name from classes R8 cannot inspect.
+-keep class com.ys.sidebar.service.SidebarService$* { *; }
+-keep class com.ys.sidebar.service.ServiceViewModel$* { *; }
+-keep class com.ys.sidebar.ui.sidebar.SidebarSettingsViewModel$* { *; }
+-keepclassmembers class * {
+    public void onUserSwitchComplete(int);
+    public void onTargetsAvailable(java.util.List);
+}
