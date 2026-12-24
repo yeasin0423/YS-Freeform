@@ -9,8 +9,12 @@ import android.view.Surface;
 import com.android.server.display.YSFreeformDisplayAdapter;
 import com.ys.freeform.IYSFreeformDisplayCallback;
 
+import java.lang.reflect.Method;
+
 public class YSFreeformService {
     private static final String TAG = "YS-Freeform/YSFreeformService";
+    /** Resolved once: input injection runs for every forwarded touch event. */
+    private static final Method SET_DISPLAY_ID = resolveSetDisplayId();
 
     private YSFreeformDisplayAdapter displayManager = null;
 
@@ -29,11 +33,22 @@ public class YSFreeformService {
         dlog(TAG, "createFreeform");
     }
 
+    private static Method resolveSetDisplayId() {
+        try {
+            return InputEvent.class.getMethod("setDisplayId", int.class);
+        } catch (Throwable error) {
+            Log.e(TAG, "InputEvent.setDisplayId is unavailable", error);
+            return null;
+        }
+    }
+
     public void injectInputEvent(InputEvent event, int displayId) {
         // This runs on a system_server handler: never let a failed injection take down the
         // process. Each touch event would otherwise be able to kill the whole framework.
         try {
-            InputEvent.class.getMethod("setDisplayId", int.class).invoke(event, displayId);
+            Method setDisplayId = SET_DISPLAY_ID;
+            if (setDisplayId == null) return;
+            setDisplayId.invoke(event, displayId);
             if (!SystemServiceHolder.inputManagerService.injectInputEvent(event, 0)) {
                 Log.w(TAG, "injectInputEvent returned false: displayId=" + displayId
                         + " event=" + event);
