@@ -6,8 +6,8 @@ import android.util.Log;
 
 /**
  * User-tunable freeform settings. The sidebar app writes them into {@link Settings.Global} with
- * its privileged WRITE_SECURE_SETTINGS permission, so code running inside system_server can read
- * them without holding a binder link to the sidebar.
+ * its WRITE_SECURE_SETTINGS permission (granted at boot by service.sh), so code running inside
+ * system_server can read them without holding a binder link to the sidebar.
  *
  * Keep the keys and defaults in sync with
  * `sidebar/app/src/main/java/com/ys/sidebar/ui/sidebar/FreeformSettings.kt`.

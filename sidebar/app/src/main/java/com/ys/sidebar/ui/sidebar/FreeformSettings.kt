@@ -7,8 +7,8 @@ import android.util.Log
 /**
  * Settings shared with the freeform server. They live in [Settings.Global] because the gesture
  * detector and the window sizing run inside system_server: writing them with the sidebar's
- * privileged WRITE_SECURE_SETTINGS permission lets system_server read them directly, without a
- * binder link that would have to survive reboots.
+ * WRITE_SECURE_SETTINGS permission (granted at boot by service.sh) lets system_server read them
+ * directly, without a binder link that would have to survive reboots.
  *
  * Keep the keys and defaults in sync with
  * `freeform-server/src/main/java/com/ys/freeform/server/FreeformSettings.java`.
