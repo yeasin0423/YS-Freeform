@@ -8,6 +8,7 @@ LOG=/data/adb/ys-freeform.log
 APPS_DIR="$MODDIR/apps"
 CORE_PACKAGE=com.ys.freeform
 SIDEBAR_PACKAGE=com.ys.sidebar
+MARKER=/data/system/ys_freeform/zygisk-injected
 
 log() {
     echo "[YS-Freeform] $*" >> "$LOG"
@@ -16,6 +17,52 @@ log() {
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
     sleep 1
 done
+
+set_status() {
+    status_text="$1"
+    backup="$MODDIR/module.prop.bak"
+    tmp="$MODDIR/module.prop.tmp"
+    if [ ! -f "$backup" ]; then
+        log "WARNING: $backup missing; cannot update module status"
+        return 1
+    fi
+    if ! grep -v '^description=' "$backup" > "$tmp" 2>/dev/null; then
+        log "WARNING: could not prepare module.prop"
+        rm -f "$tmp" 2>/dev/null
+        return 1
+    fi
+    printf 'description=%s\n' "$status_text" >> "$tmp"
+    chmod 0644 "$tmp" 2>/dev/null
+    mv -f "$tmp" "$MODDIR/module.prop" 2>/dev/null
+    log "Module status: $status_text"
+}
+
+# Best-effort check for an enabled Zygisk provider. Magisk's built-in Zygisk is
+# read from Magisk's settings database; KernelSU/APatch require a provider module.
+zygisk_enabled() {
+    for module_prop in /data/adb/modules/*/module.prop; do
+        [ -f "$module_prop" ] || continue
+        module_dir=${module_prop%/module.prop}
+        [ -e "$module_dir/disable" ] && continue
+        [ -e "$module_dir/remove" ] && continue
+        module_id="$(sed -n 's/^id=//p' "$module_prop" 2>/dev/null | head -n 1 | tr -d '\r')"
+        case "$module_id" in
+            zygisksu|zygisknext|zygisk-next|zygisk_next|rezygisk|neozygisk)
+                log "Detected enabled Zygisk provider module: $module_id"
+                return 0
+                ;;
+        esac
+    done
+
+    if command -v magisk >/dev/null 2>&1; then
+        zygisk_value="$(magisk --sqlite "SELECT value FROM settings WHERE key='zygisk'" 2>/dev/null | tr -d '\r\n')"
+        if [ "$zygisk_value" = "1" ]; then
+            log "Detected enabled Magisk built-in Zygisk"
+            return 0
+        fi
+    fi
+    return 1
+}
 
 installed_path() {
     pm path "$1" 2>/dev/null | sed -n 's/^package://p' | head -n 1
@@ -100,4 +147,12 @@ if install_or_update "$SIDEBAR_PACKAGE" "$APPS_DIR/sidebar.apk" "$SIDEBAR_PACKAG
     start_output="$(am start-service --user 0 -n "$SIDEBAR_PACKAGE/.service.SidebarService" 2>&1)"
     start_result=$?
     log "am start-service ($start_result): $(printf '%s' "$start_output" | tr '\n' ' ')"
+fi
+
+if [ -s "$MARKER" ]; then
+    set_status '✅ Zygisk injected — YS-Freeform is working'
+elif zygisk_enabled; then
+    set_status '❌ Zygisk is enabled but injection failed'
+else
+    set_status '❌ Zygisk is not enabled'
 fi

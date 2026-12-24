@@ -78,6 +78,8 @@ entrypoint=com.ys.freeform.server.ZygoteMain
 minSdkVersion=27
 attachNativeLibs=true
 EOF
+cp "$OUT/module.prop" "$OUT/module.prop.bak"
+chmod 0644 "$OUT/module.prop" "$OUT/module.prop.bak"
 
 # Runtime hook entrypoint.
 printf '%s' 'com.v7878.zygisk.EntryPoint' > "$OUT/entrypoint"
@@ -124,7 +126,7 @@ if printf '%s\n' "$entries" | grep -qE '^system(/|$)'; then
     echo "ERROR: $ZIP contains a system/ entry" >&2
     exit 1
 fi
-for required in module.prop entrypoint packages/android classes.dex \
+for required in module.prop module.prop.bak entrypoint packages/android classes.dex \
     zygisk/arm64-v8a.so apps/core.apk apps/sidebar.apk service.sh; do
     if ! printf '%s\n' "$entries" | grep -Fxq "$required"; then
         rm -f "$ZIP"

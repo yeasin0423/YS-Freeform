@@ -7,10 +7,13 @@ import android.util.Log;
 
 import com.v7878.zygisk.ZygoteLoader;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** System-server entrypoint. The adapter is registered with DisplayManagerService directly. */
@@ -19,6 +22,7 @@ public final class ZygoteMain {
     private static final String LOG_FILE = "/data/system/ys_freeform/ys-freeform.log";
     private static final String DISPLAY_SERVICE = "display";
     private static final String SERVER_DEX = "/data/system/ys_freeform/freeform.dex";
+    private static final String SUCCESS_MARKER = "/data/system/ys_freeform/zygisk-injected";
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
 
     private ZygoteMain() {}
@@ -40,6 +44,7 @@ public final class ZygoteMain {
                         log("Display service is being published; initializing system-server integration");
                         try {
                             initialize(service);
+                            writeSuccessMarker();
                             log("Registered display adapter and Binder service");
                         } catch (Throwable error) {
                             logError("System-server integration failed", error);
@@ -59,6 +64,29 @@ public final class ZygoteMain {
             writer.write("");
         } catch (Throwable ignored) {
         }
+        restrictFile(LOG_FILE);
+    }
+
+    private static void writeSuccessMarker() {
+        try {
+            File marker = new File(SUCCESS_MARKER);
+            try (FileOutputStream output = new FileOutputStream(marker, false)) {
+                output.write("injected\n".getBytes(StandardCharsets.UTF_8));
+            }
+            restrictFile(marker);
+        } catch (Throwable error) {
+            logError("Could not write the Zygisk injection marker", error);
+        }
+    }
+
+    private static void restrictFile(String path) {
+        restrictFile(new File(path));
+    }
+
+    private static void restrictFile(File file) {
+        file.setReadable(true, true);
+        file.setWritable(true, true);
+        file.setExecutable(false, false);
     }
 
     private static void log(String message) {
