@@ -25,6 +25,7 @@ class MoveTouchListener(
         runCatching {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    window.onUserMoveStarted()
                     startX = event.rawX
                     startY = event.rawY
                     positionX = window.windowParams.x.toFloat()
@@ -42,8 +43,9 @@ class MoveTouchListener(
                         this.y = y
                     })
                 }
-                MotionEvent.ACTION_UP -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     window.makeSureFreeformInScreen()
+                    window.onUserMoveFinished()
                 }
             }
         }.onFailure { Log.e(TOUCH_TAG, "move touch failed", it) }

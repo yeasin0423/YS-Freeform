@@ -87,6 +87,15 @@ class FreeformWindow(
     /** Height of one control strip at the current [controlScale]; collapsed during a morph. */
     private var controlStripHeight = 0
     private var safeAreaUpdatePending = false
+    /** Last visible IME height on the default display; 0 while the keyboard is hidden. */
+    private var imeHeight = 0
+    /** The full-window position before the keyboard lift; null when no lift is active. */
+    private var imeBaseY: Int? = null
+    /** True while the move handle is being dragged; the keyboard monitor must not move the window. */
+    private var userMovingWindow = false
+    private var userMoveStartY = 0
+    /** Set after an IME-height read fails so the poll does not fill the log with the same error. */
+    private var imeReadFailed = false
     /** Full-screen copy of the app that shrinks into this window after a task is moved here. */
     private var entryOverlay: EntryAnimationOverlay? = null
     /** Copy of this window that grows to fullscreen before the task returns to the main display. */
@@ -119,6 +128,20 @@ class FreeformWindow(
         entryOverlay?.cancel()
         entryOverlay = null
         if (::freeformLayout.isInitialized) freeformLayout.alpha = 1f
+    }
+    /**
+     * The overlay host does not receive IME insets (it is not focusable and ignores fit insets),
+     * so watch the real IME height reported by WindowManagerService while the window is alive.
+     */
+    private val imeMonitorRunnable = object : Runnable {
+        override fun run() {
+            if (destroyed.get() || viewRemoved.get()) return
+            runCatching { refreshImeAdjustment() }
+                .onFailure { Log.w(TAG, "IME adjustment failed", it) }
+            if (!destroyed.get() && !viewRemoved.get()) {
+                handler.postDelayed(this, IME_POLL_INTERVAL_MS)
+            }
+        }
     }
     var displayId = Display.INVALID_DISPLAY
     var defaultDisplayWidth = context.resources.displayMetrics.widthPixels
@@ -158,6 +181,8 @@ class FreeformWindow(
                 runCatching {
                     // A rotation invalidates both ends of a minimize/restore transition.
                     cancelWindowMorph(finish = true)
+                    // Keyboard-lift coordinates are tied to the old screen orientation.
+                    clearImeAdjustment(restorePosition = true)
                     defaultDisplayWidth = context.resources.displayMetrics.widthPixels
                     defaultDisplayHeight = context.resources.displayMetrics.heightPixels
                     // The freeform window rotates with the device. Resize the virtual display to
@@ -242,6 +267,9 @@ class FreeformWindow(
         // Hold the copy still for two frames while the window's hide and resize are applied, so
         // the copy never moves while the old window could still be visible around it.
         private const val MORPH_SWAP_DELAY_MS = 32L
+        // How often to read the IME height while a floating window is open. Fast enough to track
+        // the keyboard show/hide animation without animating the window ourselves.
+        private const val IME_POLL_INTERVAL_MS = 50L
     }
 
     init {
@@ -679,18 +707,163 @@ class FreeformWindow(
         if (freeformConfig.width <= 0 || freeformConfig.height <= 0) return
         if (!::freeformLayout.isInitialized) return
         val layoutWidth = freeformLayout.width.takeIf { it > 0 } ?: freeformConfig.width
-        val layoutHeight = freeformLayout.height.takeIf { it > 0 }
-            ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
-        clampToSafeArea(layoutWidth, layoutHeight)
+        val layoutHeight = currentLayoutHeight()
+        if (!userMovingWindow && imeHeight > 0 && imeBaseY != null) {
+            // Clamp the user's real position, then re-apply the keyboard lift. Clamping the
+            // already-lifted window would otherwise pull its off-screen top back down (or leave
+            // it overlapping the keyboard after a layout change).
+            windowParams.y = imeBaseY ?: windowParams.y
+            clampToSafeArea(layoutWidth, layoutHeight)
+            imeBaseY = windowParams.y
+            val ime = readImeHeight()
+            if (ime > 0) {
+                imeHeight = ime
+                windowParams.y = imeTargetY(windowParams.y, layoutHeight, ime)
+            } else {
+                imeHeight = 0
+                imeBaseY = null
+            }
+        } else {
+            clampToSafeArea(layoutWidth, layoutHeight)
+        }
         dlog(
             TAG,
             "ensureFreeformInSafeArea: (${windowParams.x},${windowParams.y})" +
                 " layout=${layoutWidth}x$layoutHeight" +
-                " insets=${safeAreaInsets()}"
+                " insets=${safeAreaInsets()} ime=$imeHeight"
         )
         runCatching {
             windowManager.updateViewLayout(freeformLayout, windowParams)
         }.onFailure { Log.e(TAG, "ensureFreeformInSafeArea update failed", it) }
+    }
+
+    private fun currentLayoutHeight(): Int =
+        freeformLayout.height.takeIf { it > 0 }
+            ?: (freeformConfig.height + CONTROL_STRIP_TOTAL_DP.dpToPx(context).roundToInt())
+
+    private fun startImeMonitor() {
+        handler.removeCallbacks(imeMonitorRunnable)
+        handler.postDelayed(imeMonitorRunnable, IME_POLL_INTERVAL_MS)
+    }
+
+    private fun stopImeMonitor() {
+        handler.removeCallbacks(imeMonitorRunnable)
+    }
+
+    private fun readImeHeight(): Int {
+        val manager: WindowManagerInternal? = windowManagerInt
+        if (manager == null) return 0
+        val height = runCatching {
+            manager.getInputMethodWindowVisibleHeight(Display.DEFAULT_DISPLAY)
+        }.onFailure { error ->
+            if (!imeReadFailed) {
+                imeReadFailed = true
+                Log.w(TAG, "IME height unavailable", error)
+            }
+        }.getOrNull()
+        if (height == null) return 0
+        imeReadFailed = false
+        return height.coerceAtLeast(0)
+    }
+
+    /**
+     * Move the window up just enough to keep its bottom edge above the keyboard. The top is
+     * allowed to leave the safe area (or the screen) when the keyboard is too tall to fit both.
+     * The calculation always starts from [baseY], so a changing keyboard height never compounds.
+     */
+    private fun imeTargetY(baseY: Int, layoutHeight: Int, ime: Int): Int {
+        if (ime <= 0) return baseY
+        val margin = SAFE_AREA_MARGIN_DP.dpToPx(context).roundToInt()
+        // getInputMethodWindowVisibleHeight() is measured above the system-bar/dock bottom, so
+        // convert it back to a bottom inset from the physical screen edge.
+        val imeTop = defaultDisplayHeight - (safeAreaInsets().bottom + ime)
+        val highestAllowedTop = imeTop - margin - layoutHeight
+        val baseTop = (defaultDisplayHeight - layoutHeight) / 2 + baseY
+        if (baseTop <= highestAllowedTop) return baseY
+        return highestAllowedTop - (defaultDisplayHeight - layoutHeight) / 2
+    }
+
+    private fun refreshImeAdjustment() {
+        if (!::freeformLayout.isInitialized) return
+        if (userMovingWindow || safeAreaUpdatePending || isMorphActive() ||
+            entryOverlay != null || exitOverlay != null ||
+            freeformConfig.isHangUp || freeformConfig.isIconified
+        ) {
+            return
+        }
+        val ime = readImeHeight()
+        val baseY = imeBaseY
+        if (ime <= 0) {
+            imeHeight = 0
+            if (baseY == null) return
+            imeBaseY = null
+            if (windowParams.y != baseY) {
+                windowParams.y = baseY
+                Log.i(TAG, "IME hidden: restore y=$baseY")
+                updateWindowLayout("IME hide")
+            }
+            return
+        }
+        imeHeight = ime
+        val anchorY = baseY ?: windowParams.y.also { imeBaseY = it }
+        val targetY = imeTargetY(anchorY, currentLayoutHeight(), ime)
+        if (windowParams.y != targetY) {
+            windowParams.y = targetY
+            dlog(TAG, "IME visible height=$ime: y=$anchorY -> $targetY")
+            updateWindowLayout("IME show")
+        }
+    }
+
+    /** Drops the keyboard offset; optionally restores the unshifted position before a relayout. */
+    private fun clearImeAdjustment(restorePosition: Boolean) {
+        val baseY = imeBaseY
+        imeHeight = 0
+        imeBaseY = null
+        if (restorePosition && baseY != null) windowParams.y = baseY
+    }
+
+    private fun updateWindowLayout(reason: String) {
+        runCatching {
+            windowManager.updateViewLayout(freeformLayout, windowParams)
+        }.onFailure { Log.e(TAG, "$reason update failed", it) }
+    }
+
+    /**
+     * Called by the move handle when a drag starts so keyboard tracking does not fight the finger.
+     */
+    fun onUserMoveStarted() {
+        userMovingWindow = true
+        userMoveStartY = windowParams.y
+    }
+
+    /**
+     * Called when the move drag ends. A real drag while the keyboard is open becomes the new
+     * restore position, but a tap without movement keeps the original pre-keyboard position.
+     */
+    fun onUserMoveFinished() {
+        userMovingWindow = false
+        if (!::freeformLayout.isInitialized) return
+        val moved = windowParams.y != userMoveStartY
+        if (imeHeight <= 0) return
+        val ime = readImeHeight()
+        val baseY = imeBaseY
+        if (ime <= 0) {
+            imeHeight = 0
+            imeBaseY = null
+            if (!moved && baseY != null && windowParams.y != baseY) {
+                windowParams.y = baseY
+                updateWindowLayout("IME hide after move")
+            }
+            return
+        }
+        imeHeight = ime
+        if (moved) imeBaseY = windowParams.y
+        val anchorY = imeBaseY ?: windowParams.y.also { imeBaseY = it }
+        val targetY = imeTargetY(anchorY, currentLayoutHeight(), ime)
+        if (windowParams.y != targetY) {
+            windowParams.y = targetY
+            updateWindowLayout("IME after move")
+        }
     }
 
     /**
@@ -986,6 +1159,7 @@ class FreeformWindow(
             SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
             registerSecureContentListener()
             scheduleSafeAreaUpdate()
+            startImeMonitor()
         }.onFailure {
             Log.e(TAG, "addView failed: $it")
             return false
@@ -1320,11 +1494,13 @@ class FreeformWindow(
 
     private fun animateToHangUp() {
         val startX = windowParams.x
-        val startY = windowParams.y
+        // Save the user's real position, not the temporary keyboard lift.
+        val startY = imeBaseY ?: windowParams.y
         currentWindowPosition().apply {
             x = startX
             y = startY
         }
+        clearImeAdjustment(restorePosition = false)
 
         updateHangUpSize()
         val endWidth = freeformConfig.hangUpWidth
@@ -1510,11 +1686,13 @@ class FreeformWindow(
             return
         }
         val startX = windowParams.x
-        val startY = windowParams.y
+        // Save the user's real position, not the temporary keyboard lift.
+        val startY = imeBaseY ?: windowParams.y
         currentIconRestorePosition().apply {
             x = startX
             y = startY
         }
+        clearImeAdjustment(restorePosition = false)
         val size = iconifiedSize()
         val margin = ICON_EDGE_MARGIN_DP.dpToPx(context).roundToInt()
         val defaultX = defaultDisplayWidth / 2 - size / 2 - margin
@@ -1881,6 +2059,7 @@ class FreeformWindow(
         dlog(TAG, "removeView($runDestroy)")
         handler.removeCallbacks(destroyRunnable)
         handler.removeCallbacks(entryAnimationTimeout)
+        stopImeMonitor()
         handler.post {
             runCatching {
                 cancelWindowMorph(finish = false)
@@ -1989,6 +2168,7 @@ class FreeformWindow(
         Log.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
         handler.removeCallbacks(destroyRunnable)
         handler.removeCallbacks(entryAnimationTimeout)
+        stopImeMonitor()
         handler.post {
             cancelWindowMorph(finish = false)
             entryOverlay?.cancel()
