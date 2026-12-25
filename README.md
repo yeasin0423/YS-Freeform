@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/yeasin0423/YS-Freeform/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/yeasin0423/YS-Freeform/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/version-4.4-blue?style=flat-square" alt="Version 4.4">
+  <img src="https://img.shields.io/badge/version-4.5-blue?style=flat-square" alt="Version 4.5">
   <img src="https://img.shields.io/badge/Android-16-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 16">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-555555?style=flat-square" alt="ARM64">
   <img src="https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-555555?style=flat-square" alt="Magisk, KernelSU and APatch">
@@ -51,7 +51,7 @@ integration into a flashable Magisk / KernelSU / APatch module.
 | **Validated device** | Tecno Spark 8 Pro (KG8) on Android 16 QPR2 |
 | **Root managers** | Magisk with Zygisk, APatch with Zygisk Next, or KernelSU with a Zygisk provider |
 | **Injection** | Zygisk module loaded into `system_server` |
-| **Module version** | 4.4 (versionCode 44) |
+| **Module version** | 4.5 (versionCode 45) |
 | **Apps** | `com.ys.freeform` (core), `com.ys.sidebar` (sidebar) |
 | **Artifact** | `build/YS-Freeform-Magisk.zip` with unsigned release APKs |
 | **Signing** | Both APKs must be signed with your own release key |
