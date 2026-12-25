@@ -170,11 +170,19 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
                         != Display.DEFAULT_DISPLAY) {
                     continue;
                 }
+                // The first task on the default display is the app the user is actually looking
+                // at. If it is the launcher, System UI, android or one of our apps, consume the
+                // gesture and stop here: falling through to older recent tasks opened something
+                // the user was not looking at. This is what made the swipe appear to work on the
+                // home screen by floating an app from behind it.
                 Object topActivity = readField(task, "topActivity");
-                if (!(topActivity instanceof ComponentName)) continue;
+                if (!(topActivity instanceof ComponentName)) return;
                 ComponentName component = (ComponentName) topActivity;
                 String packageName = component.getPackageName();
-                if (isExcludedFromGesture(packageName)) continue;
+                if (isExcludedFromGesture(packageName) || isHomeTask(task)) {
+                    Log.i(TAG, "gesture ignored: top task is " + packageName);
+                    return;
+                }
                 int taskId = readIntField(task, "taskId", -1);
                 if (taskId == -1) taskId = readIntField(task, "id", -1);
                 if (taskId == -1) return;
@@ -219,6 +227,19 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
             }
         }
         return packageName.equals(homePackage);
+    }
+
+    /**
+     * Some launchers use a package that is not returned as the default HOME activity (for example
+     * a wallpaper or secondary activity), so also recognise the task's HOME base intent.
+     */
+    private static boolean isHomeTask(ActivityManager.RunningTaskInfo task) {
+        Object value = readField(task, "baseIntent");
+        if (!(value instanceof Intent)) return false;
+        Intent baseIntent = (Intent) value;
+        if (!Intent.ACTION_MAIN.equals(baseIntent.getAction())) return false;
+        java.util.Set<String> categories = baseIntent.getCategories();
+        return categories != null && categories.contains(Intent.CATEGORY_HOME);
     }
 
     private static int readIntField(Object target, String name, int fallback) {
