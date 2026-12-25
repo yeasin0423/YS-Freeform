@@ -67,7 +67,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
     }
     private val sideLineView by lazy {
-        val gestureManager = MGestureManager(this@SidebarService, GestureListener(this@SidebarService))
+        val gestureManager = MGestureManager(
+            this@SidebarService,
+            GestureListener(this@SidebarService, this@SidebarService)
+        )
         View(this).apply {
             setOnTouchListener { _, event ->
                 gestureManager.onTouchEvent(event)
