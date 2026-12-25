@@ -79,9 +79,10 @@ enabled by default and can be tuned or turned off from the sidebar settings:
 
 ### Sidebar launcher
 
-The sidebar runs as a persistent edge handle. Swipe left or right on the handle to open the app
-picker, and hold and drag the handle to reposition it. The launcher's home screen has a gear that
-opens its settings page.
+The sidebar runs as a persistent handle attached to the screen edge. Tap the handle or swipe
+inward from it to open the app picker; hold and drag the handle to reposition it. Swipes that start
+on the handle are excluded from the system back gesture, so they open the sidebar instead of
+navigating back. The launcher's home screen has a gear that opens its settings page.
 
 From the sidebar settings page you can enable the sidebar, pin or suggest apps, and adjust the
 floating window size, sidebar handle size and three-finger swipe gesture.
