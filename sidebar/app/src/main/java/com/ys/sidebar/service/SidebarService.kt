@@ -93,6 +93,28 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val isPortrait: Boolean
         get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
+    /**
+     * Use the physical display bounds rather than the app's window metrics. The handle window is
+     * laid out over the full display in both orientations, so its centre-based coordinates must
+     * be calculated from the same size the window manager uses, including the bars and cutout
+     * that the app window excludes (most noticeably the navigation bar on a landscape edge).
+     */
+    private fun refreshScreenSize(): Boolean {
+        val previousWidth = screenWidth
+        val previousHeight = screenHeight
+        val bounds = runCatching {
+            windowManager.maximumWindowMetrics.bounds
+        }.getOrNull()
+        if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+            screenWidth = bounds.width()
+            screenHeight = bounds.height()
+        } else {
+            screenWidth = resources.displayMetrics.widthPixels
+            screenHeight = resources.displayMetrics.heightPixels
+        }
+        return screenWidth != previousWidth || screenHeight != previousHeight
+    }
+
     private val sidelineX: Int
         // Window gravity is CENTER, so x is measured from the middle of the screen. Anchor the
         // drawn pill (not the wider touch window) a fixed distance from the edge, so a thicker
@@ -140,8 +162,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         iActivityManager = runCatching {
             IActivityManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_SERVICE))
         }.getOrNull()
-        screenWidth = resources.displayMetrics.widthPixels
-        screenHeight = resources.displayMetrics.heightPixels
+        refreshScreenSize()
         sharedPrefs = application.applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
         sharedPrefs.registerOnSharedPreferenceChangeListener(this)
         runCatching {
@@ -171,11 +192,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        val newWidth = resources.displayMetrics.widthPixels
-        val newHeight = resources.displayMetrics.heightPixels
-        val sizeChanged = newWidth != screenWidth || newHeight != screenHeight
-        screenWidth = newWidth
-        screenHeight = newHeight
+        val sizeChanged = refreshScreenSize()
         // A UI-mode change (night colors) arrives here too, so rebuild the handle even when the
         // display size did not change.
         updatePillGeometry()
@@ -386,16 +403,13 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             y = constrainY(sidelinePositionY)
             logger.d("updateSidelinePosition: ($x,$y)")
 
-            if (isPortrait) {
-                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                flags = (flags and LayoutParams.FLAG_LAYOUT_IN_SCREEN.inv()) or
-                    LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            } else {
-                // avoid going into navbar in landscape
-                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                flags = (flags and LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()) or
-                    LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            }
+            // Match portrait in landscape too: the full-physical-display frame keeps the
+            // centre-based handle coordinates and touch slot identical on both sides. Using
+            // SHORT_EDGES/LAYOUT_IN_SCREEN in landscape shifted the window with the navigation
+            // bar and cutout, so the drawn pill and its touch target no longer lined up.
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            flags = (flags and LayoutParams.FLAG_LAYOUT_IN_SCREEN.inv()) or
+                LayoutParams.FLAG_LAYOUT_NO_LIMITS
         }
 
         if (isShowingSideline) {
