@@ -152,7 +152,8 @@ service. Freeform windows are real virtual displays driven by `IYSFreeformUIServ
 1. Download and sign `YS-Freeform-Magisk.zip` as described in **Building and signing** below.
 2. Flash it in Magisk, APatch, or KernelSU.
 3. Reboot.
-4. Open the **YS-Freeform Sidebar** app once, enable the sidebar, and configure it.
+4. Open the **YS-Freeform Sidebar** app once, enable the sidebar, and configure it. You can also
+   tap the module's **Action** button in your root manager to open the sidebar app.
 
 ### Migrating from the 3.x priv-app module
 

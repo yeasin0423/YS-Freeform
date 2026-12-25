@@ -59,8 +59,8 @@ else
     exit 1
 fi
 
-# Installer assets: update-binary, customize.d, post-fs-data.sh, service.sh,
-# uninstall.sh, sepolicy.rule.
+# Installer and module assets: update-binary, customize.d, post-fs-data.sh,
+# service.sh, uninstall.sh, action.sh, sepolicy.rule.
 if [ -d "$OUT/server/assets" ]; then
     cp -a "$OUT/server/assets/." "$OUT/"
 fi
@@ -128,7 +128,7 @@ if printf '%s\n' "$entries" | grep -qE '^system(/|$)'; then
 fi
 for required in module.prop module.prop.bak entrypoint packages/android classes.dex \
     zygisk/arm64-v8a.so apps/core.apk apps/sidebar.apk post-fs-data.sh service.sh \
-    uninstall.sh; do
+    uninstall.sh action.sh; do
     if ! printf '%s\n' "$entries" | grep -Fxq "$required"; then
         rm -f "$ZIP"
         echo "ERROR: $ZIP is missing $required" >&2
