@@ -78,11 +78,9 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             // setSystemGestureExclusionRects is dropped before the view has a handler, so publish
             // the exclusion again whenever the attached window finishes a layout pass.
-            addOnLayoutChangeListener { view, _, _, right, bottom, _, _, _, _ ->
-                if (!isShowingSidebar && right > 0 && bottom > 0) {
-                    view.setSystemGestureExclusionRects(
-                        listOf(Rect(0, 0, right - left, bottom - top))
-                    )
+            addOnLayoutChangeListener { _, _, _, right, bottom, _, _, _, _ ->
+                if (right > 0 && bottom > 0) {
+                    updateGestureExclusion()
                 }
             }
         }
