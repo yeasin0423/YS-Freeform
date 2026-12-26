@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.app.IActivityManager
 import android.app.Service
 import android.app.UserSwitchObserver
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.database.ContentObserver
@@ -54,6 +56,13 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var pillHeightPx = 0
     private var sidelineWindowWidth = 0
     private var sidelineWindowHeight = 0
+    // Last region sent to system_server. Initialized to a value no real publish uses so the first
+    // sync always clears any stale region left behind by a previous service instance.
+    private var edgeGestureSide = Int.MIN_VALUE
+    private var edgeGestureLeft = 0
+    private var edgeGestureTop = 0
+    private var edgeGestureRight = 0
+    private var edgeGestureBottom = 0
     private val layoutParams = LayoutParams()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -64,6 +73,17 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val layoutSettingsObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
             handler.post { updatePillGeometry() }
+        }
+    }
+    /** Opened by the system-server input filter when an edge swipe is outside the narrow handle. */
+    private val openSidebarReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_OPEN_SIDEBAR) return
+            handler.post {
+                if (showSideline && isShowingSideline && !isShowingSidebar) {
+                    showSidebar()
+                }
+            }
         }
     }
     private val sideLineView by lazy {
@@ -133,15 +153,20 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     companion object {
         private const val TAG = "SidebarService"
+        // Keep the touch window small (about the same as the old 32px band). A wider window
+        // swallowed taps near the edge, so package-installer buttons and similar controls ignored
+        // touches. The rest of the back-gesture band is handled by the system input filter.
+        private const val SIDELINE_MIN_WIDTH = 32
         // Transparent grab margin around the drawn pill in pixels.
         private const val SIDELINE_TOUCH_INSET = 9
         private const val SIDELINE_ANIMATION_MS = 300L
         // Fallback edge width when the framework has no back-gesture inset configured, plus a
-        // little slack so the touch/exclusion region always covers the edge gesture.
+        // little slack so the input filter covers the full system back gesture next to the handle.
         private const val DEFAULT_BACK_GESTURE_INSET_DP = 24
         private const val EDGE_GESTURE_SAFETY_DP = 4
         private const val BACK_GESTURE_SCALE_LEFT = "back_gesture_inset_scale_left"
         private const val BACK_GESTURE_SCALE_RIGHT = "back_gesture_inset_scale_right"
+        const val ACTION_OPEN_SIDEBAR = "com.ys.sidebar.OPEN_SIDEBAR"
 
         //是否展示侧边条
         const val SIDELINE = "sideline"
@@ -178,6 +203,15 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             logger.e("registerUserSwitchObserver unavailable: $it")
         }
         serviceStarted = true
+        runCatching {
+            registerReceiver(
+                openSidebarReceiver,
+                IntentFilter(ACTION_OPEN_SIDEBAR),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        }.onFailure {
+            logger.e("register openSidebarReceiver failed: $it")
+        }
 
         isShowingSidebar = false
         showSideline = sharedPrefs.getBoolean(SIDELINE, false)
@@ -232,6 +266,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
         contentResolver.unregisterContentObserver(layoutSettingsObserver)
+        runCatching { unregisterReceiver(openSidebarReceiver) }
         runCatching {
             iActivityManager?.unregisterUserSwitchObserver(userSwitchObserver)
         }.onFailure {
@@ -292,6 +327,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             y = constrainY(y)
         }
         updateViewLayout()
+        syncSidebarEdgeGesture()
         setIntSp(SIDELINE_POSITION_X, sidelinePositionX)
         if (isPortrait) {
             setIntSp(SIDELINE_POSITION_Y_PORTRAIT, layoutParams.y)
@@ -354,17 +390,17 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     /**
      * Rebuild the handle window for the current pill size and screen side.
      *
-     * The window's outer edge sits flush with the display edge and its inner edge reaches past the
-     * system back-gesture area for that side. A swipe that starts anywhere in that edge zone along
-     * the handle therefore lands on this overlay and its gesture-exclusion rect instead of
-     * reaching SystemUI's edge-back detector. The drawn pill stays at the screen edge and grows
-     * inward when it is thicker.
+     * The window's outer edge sits flush with the display edge and stays only a little wider than
+     * the drawn pill, so ordinary touches just inside the edge still pass through to the app.
+     * The wider system back-gesture band beside it is published to the system-server input filter,
+     * which turns inward swipes there into the same sidebar open action without a touchable
+     * overlay swallowing taps.
      */
     private fun refreshSidelineGeometry() {
         val isRight = sidelinePositionX >= 0
         sidelineWindowWidth = maxOf(
-            pillThicknessPx + SIDELINE_TOUCH_INSET,
-            edgeGestureBandWidth(isRight) + dpToPx(EDGE_GESTURE_SAFETY_DP)
+            SIDELINE_MIN_WIDTH,
+            pillThicknessPx + SIDELINE_TOUCH_INSET * 2
         )
         sidelineWindowHeight = pillHeightPx + SIDELINE_TOUCH_INSET * 2
 
@@ -383,6 +419,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         layoutParams.width = sidelineWindowWidth
         layoutParams.height = sidelineWindowHeight
         updateGestureExclusion()
+        syncSidebarEdgeGesture()
     }
 
     /**
@@ -431,6 +468,57 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             updateViewLayout()
         }
         updateGestureExclusion()
+        syncSidebarEdgeGesture()
+    }
+
+    /**
+     * Publish the part of the system back-gesture band that lies inward of the narrow handle
+     * window. The input filter consumes inward swipes there and leaves taps untouched, so app
+     * controls near the screen edge keep working.
+     */
+    private fun syncSidebarEdgeGesture() {
+        if (!serviceStarted || !showSideline || !isShowingSideline || isShowingSidebar ||
+            sidelinePositionX == 0 || sidelineWindowWidth <= 0 || sidelineWindowHeight <= 0
+        ) {
+            publishSidebarEdgeGesture(0, 0, 0, 0, 0)
+            return
+        }
+        val isRight = sidelinePositionX >= 0
+        val bandWidth = edgeGestureBandWidth(isRight) + dpToPx(EDGE_GESTURE_SAFETY_DP)
+        if (bandWidth <= sidelineWindowWidth) {
+            publishSidebarEdgeGesture(0, 0, 0, 0, 0)
+            return
+        }
+        val side = if (isRight) 1 else -1
+        val left = if (isRight) screenWidth - bandWidth else sidelineWindowWidth
+        val right = if (isRight) screenWidth - sidelineWindowWidth else bandWidth
+        val top = (screenHeight - sidelineWindowHeight) / 2 + layoutParams.y
+        val bottom = top + sidelineWindowHeight
+        publishSidebarEdgeGesture(side, left, top, right, bottom)
+    }
+
+    /**
+     * Sends the region only when it actually changed. Geometry is refreshed often (layout passes,
+     * rotations, setting changes), and each publish is a broadcast to the core app.
+     */
+    private fun publishSidebarEdgeGesture(
+        side: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ) {
+        if (side == edgeGestureSide && left == edgeGestureLeft && top == edgeGestureTop &&
+            right == edgeGestureRight && bottom == edgeGestureBottom
+        ) {
+            return
+        }
+        edgeGestureSide = side
+        edgeGestureLeft = left
+        edgeGestureTop = top
+        edgeGestureRight = right
+        edgeGestureBottom = bottom
+        SidebarOverlay.updateEdgeGestureRegion(this, side, left, top, right, bottom)
     }
 
     private fun dpToPx(dp: Int): Int =
@@ -467,12 +555,14 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 windowManager.addView(sideLineView, layoutParams)
                 // Publish the exclusion again now that the view has a window handler.
                 sideLineView.post { updateGestureExclusion() }
+                syncSidebarEdgeGesture()
                 viewModel.registerCallbacks()
                 // Settings may already be in front; ask system_server to exempt the new session.
                 SidebarOverlay.notifySystemPrepared(this)
             }.onFailure { e ->
                 logger.e("failed to add sideline view: ", e)
                 isShowingSideline = false
+                syncSidebarEdgeGesture()
             }
         }
     }
@@ -503,6 +593,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (isShowingSideline) {
             updateViewLayout()
         }
+        syncSidebarEdgeGesture()
     }
 
     private fun updateViewLayout() {
@@ -529,6 +620,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
             }
         }
+        syncSidebarEdgeGesture()
 
         sidebarView?.removeView(animate = false) ?: logger.d("sidebarView is null")
     }

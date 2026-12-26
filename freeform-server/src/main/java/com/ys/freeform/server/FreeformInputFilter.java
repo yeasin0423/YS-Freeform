@@ -48,6 +48,9 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private static final float HORIZONTAL_SLACK_FRACTION = 0.4f;
     // A pointer moving back down by this much means the user is scrolling, not floating.
     private static final float REVERSE_SLOP_DP = 12f;
+    // Horizontal/vertical travel before a buffered sidebar-band touch is classified as a swipe,
+    // scroll, or tap. Matches the sidebar overlay's ViewConfiguration touch slop.
+    private static final float SIDEBAR_SLOP_DP = 8f;
 
     private static final int DECISION_KEEP = 0;
     private static final int DECISION_CONSUME = 1;
@@ -68,6 +71,8 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private final Context context;
     private final Handler handler;
     private final Runnable trigger;
+    /** Runs on the UI handler when an edge swipe beside the sidebar handle is consumed. */
+    private final Runnable sidebarTrigger;
     /** Runs on the UI handler when another component replaces this filter. */
     private final Runnable onLost;
     /** {@code MotionEvent.getDisplayId()} is hidden from the public SDK, so resolve it once. */
@@ -87,6 +92,14 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
 
     private final SparseArray<float[]> pointerDowns = new SparseArray<>();
     private final ArrayList<HeldEvent> heldEvents = new ArrayList<>();
+    // Single-finger touches that start in the extra edge band beside the sidebar handle are held
+    // briefly until their direction is known. Taps and vertical scrolls are replayed unchanged;
+    // an inward horizontal swipe is consumed so SystemUI's back detector never sees it.
+    private final ArrayList<HeldEvent> sidebarHeldEvents = new ArrayList<>();
+    private boolean sidebarHolding;
+    private int sidebarSide = SidebarEdgeGesture.SIDE_NONE;
+    private float sidebarDownX;
+    private float sidebarDownY;
 
     private int streamDeviceId = -1;
     private boolean tracking;
@@ -98,10 +111,12 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
     private long lastTriggerTime = -TRIGGER_COOLDOWN_MS;
 
     private FreeformInputFilter(
-            Context context, Handler handler, Runnable trigger, Runnable onLost) {
+            Context context, Handler handler, Runnable trigger, Runnable sidebarTrigger,
+            Runnable onLost) {
         this.context = context;
         this.handler = handler;
         this.trigger = trigger;
+        this.sidebarTrigger = sidebarTrigger;
         this.onLost = onLost;
         this.displayIdMethod = findDisplayIdMethod();
         this.settingsObserver = new ContentObserver(handler) {
@@ -131,7 +146,8 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
      * accessibility filter) already owns the slot.
      */
     public static synchronized int install(
-            Context context, Handler handler, Runnable trigger, Runnable onLost) {
+            Context context, Handler handler, Runnable trigger, Runnable sidebarTrigger,
+            Runnable onLost) {
         if (installed != null) return INSTALLED;
 
         Object windowManager;
@@ -150,7 +166,8 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             return BLOCKED;
         }
 
-        FreeformInputFilter filter = new FreeformInputFilter(context, handler, trigger, onLost);
+        FreeformInputFilter filter = new FreeformInputFilter(
+                context, handler, trigger, sidebarTrigger, onLost);
         // install() runs on the UI handler, so the settings read is safe here. Doing it before the
         // filter is enabled means the very first event already sees the user's real pointer count
         // and distance instead of the fallback values.
@@ -245,6 +262,29 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
             return;
         }
 
+        if (sidebarHolding) {
+            if (event.getDeviceId() != streamDeviceId) {
+                forward(event, policyFlags);
+                return;
+            }
+            if (handleSidebarTouch(event, policyFlags)) {
+                return;
+            }
+        }
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetStream();
+            tracking = true;
+            streamDeviceId = event.getDeviceId();
+            pointerDowns.put(event.getPointerId(0),
+                    new float[]{event.getX(0), event.getY(0)});
+            if (beginSidebarHold(event, policyFlags)) {
+                return;
+            }
+            forward(event, policyFlags);
+            return;
+        }
+
         if (!gestureEnabled) {
             if (holding) replayHeld();
             forward(event, policyFlags);
@@ -262,15 +302,6 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
         }
 
         switch (action) {
-            case MotionEvent.ACTION_DOWN:
-                resetStream();
-                tracking = true;
-                streamDeviceId = event.getDeviceId();
-                pointerDowns.put(event.getPointerId(0),
-                        new float[]{event.getX(0), event.getY(0)});
-                forward(event, policyFlags);
-                break;
-
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (!tracking) {
                     forward(event, policyFlags);
@@ -339,6 +370,116 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
                 forward(event, policyFlags);
                 break;
         }
+    }
+
+    private boolean beginSidebarHold(MotionEvent event, int policyFlags) {
+        final int side = SidebarEdgeGesture.sideAt(event.getX(), event.getY());
+        if (side == SidebarEdgeGesture.SIDE_NONE) return false;
+        sidebarHolding = true;
+        sidebarSide = side;
+        sidebarDownX = event.getX();
+        sidebarDownY = event.getY();
+        bufferSidebar(event, policyFlags);
+        return true;
+    }
+
+    /**
+     * Keeps a swipe that starts in the extra edge band away from SystemUI's back detector, while
+     * replaying taps and vertical scrolls to the app once the touch is clearly not a sidebar swipe.
+     *
+     * @return true when the event was fully handled and must not be processed by the normal
+     *     three-finger filter state machine. False means a second pointer arrived, the buffered
+     *     single-finger events were replayed, and the current event should continue normally.
+     */
+    private boolean handleSidebarTouch(MotionEvent event, int policyFlags) {
+        final int action = event.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_MOVE:
+                bufferSidebar(event, policyFlags);
+                if (isSidebarSwipe(event)) {
+                    consumeSidebarSwipe(false);
+                } else if (beyondSidebarSlop(event)) {
+                    // Not horizontal-inward: let the app see the tap/scroll stream unchanged.
+                    replaySidebarHeld();
+                }
+                return true;
+
+            case MotionEvent.ACTION_UP:
+                bufferSidebar(event, policyFlags);
+                if (isSidebarSwipe(event)) {
+                    consumeSidebarSwipe(true);
+                } else {
+                    replaySidebarHeld();
+                }
+                resetStream();
+                return true;
+
+            case MotionEvent.ACTION_CANCEL:
+                recycleSidebarHeld();
+                resetStream();
+                return true;
+
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_POINTER_UP:
+                // A second finger means this is no longer a single-finger sidebar swipe.
+                replaySidebarHeld();
+                return false;
+
+            default:
+                recycleSidebarHeld();
+                sidebarHolding = false;
+                sidebarSide = SidebarEdgeGesture.SIDE_NONE;
+                return false;
+        }
+    }
+
+    private boolean isSidebarSwipe(MotionEvent event) {
+        final float dx = event.getX() - sidebarDownX;
+        final float dy = event.getY() - sidebarDownY;
+        final float slop = SIDEBAR_SLOP_DP * density;
+        return Math.abs(dx) > slop
+                && Math.abs(dx) > Math.abs(dy)
+                && SidebarEdgeGesture.isInward(sidebarSide, dx);
+    }
+
+    private boolean beyondSidebarSlop(MotionEvent event) {
+        final float dx = event.getX() - sidebarDownX;
+        final float dy = event.getY() - sidebarDownY;
+        final float slop = SIDEBAR_SLOP_DP * density;
+        return Math.abs(dx) > slop || Math.abs(dy) > slop;
+    }
+
+    private void consumeSidebarSwipe(boolean finished) {
+        recycleSidebarHeld();
+        sidebarHolding = false;
+        sidebarSide = SidebarEdgeGesture.SIDE_NONE;
+        if (!finished) {
+            // The app never received ACTION_DOWN, so no cancel is needed; just swallow the rest
+            // of this physical stream until the finger lifts.
+            consuming = true;
+        }
+        handler.post(sidebarTrigger);
+        Log.i(TAG, "consumed edge swipe beside the sidebar handle");
+    }
+
+    private void bufferSidebar(MotionEvent event, int policyFlags) {
+        sidebarHeldEvents.add(new HeldEvent(MotionEvent.obtain(event), policyFlags));
+    }
+
+    private void replaySidebarHeld() {
+        for (HeldEvent held : sidebarHeldEvents) {
+            forward(held.event, held.policyFlags);
+        }
+        recycleSidebarHeld();
+        sidebarHolding = false;
+        sidebarSide = SidebarEdgeGesture.SIDE_NONE;
+    }
+
+    private void recycleSidebarHeld() {
+        for (HeldEvent held : sidebarHeldEvents) {
+            held.event.recycle();
+        }
+        sidebarHeldEvents.clear();
     }
 
     private void beginHold(MotionEvent event, int policyFlags) {
@@ -477,6 +618,9 @@ public final class FreeformInputFilter extends IInputFilter.Stub {
 
     private void resetStream() {
         recycleHeld();
+        recycleSidebarHeld();
+        sidebarHolding = false;
+        sidebarSide = SidebarEdgeGesture.SIDE_NONE;
         tracking = false;
         holding = false;
         consuming = false;

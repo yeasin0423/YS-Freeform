@@ -24,4 +24,7 @@ interface IYSFreeformUIService {
     boolean ping() = 5;
     // Let the sidebar's overlay windows stay visible over Settings and other system screens.
     void prepareSystemOverlay() = 6;
+    // Publish the extra edge-swipe band beside the sidebar handle. side: -1 left, 1 right,
+    // 0 disabled; the rectangle is in display coordinates.
+    void setSidebarGestureRegion(int side, int left, int top, int right, int bottom) = 7;
 }

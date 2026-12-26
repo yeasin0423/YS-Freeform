@@ -20,9 +20,13 @@ class StartFreeformReceiver : BroadcastReceiver() {
         private const val TAG = "StartFreeformReceiver"
         private const val ACTION = "com.ys.freeform.START_FREEFORM"
         private const val PREPARE_ACTION = "com.ys.freeform.PREPARE_SYSTEM_OVERLAY"
+        private const val SIDEBAR_GESTURE_ACTION = "com.ys.freeform.SET_SIDEBAR_GESTURE"
     }
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION && intent.action != PREPARE_ACTION) return
+        if (intent.action != ACTION &&
+            intent.action != PREPARE_ACTION &&
+            intent.action != SIDEBAR_GESTURE_ACTION
+        ) return
 
         val senderUid = Binder.getCallingUid()
         val senderPackages = context.packageManager.getPackagesForUid(senderUid)
@@ -35,6 +39,17 @@ class StartFreeformReceiver : BroadcastReceiver() {
 
         if (intent.action == PREPARE_ACTION) {
             YSFreeformServiceManager.prepareSystemOverlay()
+            return
+        }
+
+        if (intent.action == SIDEBAR_GESTURE_ACTION) {
+            YSFreeformServiceManager.setSidebarGestureRegion(
+                intent.getIntExtra("side", 0),
+                intent.getIntExtra("left", 0),
+                intent.getIntExtra("top", 0),
+                intent.getIntExtra("right", 0),
+                intent.getIntExtra("bottom", 0),
+            )
             return
         }
 

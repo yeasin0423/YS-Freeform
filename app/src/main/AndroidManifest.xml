@@ -25,6 +25,7 @@
             <intent-filter>
                 <action android:name="com.ys.freeform.START_FREEFORM" />
                 <action android:name="com.ys.freeform.PREPARE_SYSTEM_OVERLAY" />
+                <action android:name="com.ys.freeform.SET_SIDEBAR_GESTURE" />
             </intent-filter>
         </receiver>
     </application>

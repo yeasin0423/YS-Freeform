@@ -35,6 +35,7 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
     private static final String SERVICE_NAME = "ys_freeform";
     private static final String CORE_PACKAGE = "com.ys.freeform";
     private static final String SIDEBAR_PACKAGE = "com.ys.sidebar";
+    private static final String ACTION_OPEN_SIDEBAR = "com.ys.sidebar.OPEN_SIDEBAR";
 
     private Context systemContext = null;
     private YSFreeformDisplayAdapter displayManager = null;
@@ -83,6 +84,7 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         if (FreeformGestureMonitor.isRunning()) return;
         int result = FreeformInputFilter.install(
                 systemContext, handler, this::startForegroundInFreeform,
+                this::openSidebarFromGesture,
                 () -> startGestureDetection(0));
         if (result == FreeformInputFilter.INSTALLED) {
             Log.i(TAG, "three-finger gesture input filter started");
@@ -357,6 +359,29 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         };
         if (target == null || !target.post(task)) {
             task.run();
+        }
+    }
+
+    @Override
+    public void setSidebarGestureRegion(int side, int left, int top, int right, int bottom) {
+        enforceFrontendCaller();
+        SidebarEdgeGesture.update(side, left, top, right, bottom);
+    }
+
+    /**
+     * Called on the UI handler when the input filter consumes a swipe from the narrow edge band
+     * beside the sidebar handle. The sidebar service owns the overlay window and opens the panel.
+     */
+    private void openSidebarFromGesture() {
+        try {
+            Context context = systemContext;
+            if (context == null) return;
+            Intent intent = new Intent(ACTION_OPEN_SIDEBAR);
+            intent.setPackage(SIDEBAR_PACKAGE);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            context.sendBroadcast(intent);
+        } catch (Throwable error) {
+            Log.w(TAG, "could not ask the sidebar to open", error);
         }
     }
 

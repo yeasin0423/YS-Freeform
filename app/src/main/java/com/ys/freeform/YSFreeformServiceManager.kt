@@ -70,4 +70,11 @@ object YSFreeformServiceManager {
         runCatching { iYSFreeformService?.prepareSystemOverlay() }
             .onFailure { Log.w(TAG, "prepareSystemOverlay failed", it) }
     }
+
+    fun setSidebarGestureRegion(side: Int, left: Int, top: Int, right: Int, bottom: Int) {
+        if (iYSFreeformService == null) init()
+        runCatching {
+            iYSFreeformService?.setSidebarGestureRegion(side, left, top, right, bottom)
+        }.onFailure { Log.w(TAG, "setSidebarGestureRegion failed", it) }
+    }
 }
