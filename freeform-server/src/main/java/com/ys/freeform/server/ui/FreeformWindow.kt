@@ -38,6 +38,7 @@ import com.ys.freeform.server.YSFreeformServiceHolder
 import com.ys.freeform.server.SystemServiceHolder
 import com.ys.freeform.server.ActivityRelaunchGuard
 import com.ys.freeform.server.FreeformSettings
+import com.ys.freeform.server.SidebarDialogGuard
 import com.ys.freeform.server.util.dpToPx
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -150,6 +151,7 @@ class FreeformWindow(
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
     private val releaseDisplayRunnable = Runnable {
         Log.i(TAG, "releaseDisplayRunnable: release ${getFreeformId()}, displayId=$displayId")
+        SidebarDialogGuard.unregisterDisplay(displayId)
         runCatching {
             YSFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
         }.onFailure { exception ->
@@ -405,6 +407,7 @@ class FreeformWindow(
         handler.post {
             runCatching {
                 this.displayId = displayId
+                SidebarDialogGuard.registerDisplay(displayId)
                 freeformTaskStackListener = FreeformTaskStackListener(displayId, this)
                 SystemServiceHolder.activityTaskManager.registerTaskStackListener(freeformTaskStackListener)
                 if (appConfig.taskId != -1) {

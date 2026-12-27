@@ -40,6 +40,7 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
     private Context systemContext = null;
     private YSFreeformDisplayAdapter displayManager = null;
     private YSFreeformService ysFreeformService = null;
+    private volatile SidebarDialogGuard sidebarDialogGuard = null;
     /** Resolved once; the three-finger gesture must not treat the launcher as an app to float. */
     private String homePackage = null;
     // private Handler uiHandler = null;
@@ -61,6 +62,11 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         handler = thread.getThreadHandler();
 
         SystemServiceHolder.init();
+        try {
+            sidebarDialogGuard = SidebarDialogGuard.start(systemContext, handler);
+        } catch (Throwable error) {
+            Log.w(TAG, "could not start the permission dialog guard", error);
+        }
         try {
             ServiceManager.addService(SERVICE_NAME, this);
             Log.i(TAG, "add SystemService: " + ServiceManager.getService(SERVICE_NAME));
@@ -366,6 +372,8 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
     public void setSidebarGestureRegion(int side, int left, int top, int right, int bottom) {
         enforceFrontendCaller();
         SidebarEdgeGesture.update(side, left, top, right, bottom);
+        SidebarDialogGuard guard = sidebarDialogGuard;
+        if (guard != null) guard.onSidebarRegionPublished();
     }
 
     /**
@@ -376,6 +384,8 @@ public class YSFreeformUIService extends IYSFreeformUIService.Stub {
         try {
             Context context = systemContext;
             if (context == null) return;
+            SidebarDialogGuard guard = sidebarDialogGuard;
+            if (guard != null && guard.isSuppressed()) return;
             Intent intent = new Intent(ACTION_OPEN_SIDEBAR);
             intent.setPackage(SIDEBAR_PACKAGE);
             intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);

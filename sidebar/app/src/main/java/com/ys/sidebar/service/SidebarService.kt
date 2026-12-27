@@ -48,6 +48,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var showSideline = false
     private var isShowingSidebar = false
     private var isShowingSideline = false
+    private var isSidelineViewAdded = false
+    // Runtime permission prompts are modal system windows; hide the handle while one is showing
+    // so the overlay cannot make the prompt refuse Allow/Deny touches.
+    private var isSidelineSuppressed = false
     private var sidelinePositionX = 0
     private var sidelinePositionY = 0
     private var screenWidth = 0
@@ -75,13 +79,24 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             handler.post { updatePillGeometry() }
         }
     }
-    /** Opened by the system-server input filter when an edge swipe is outside the narrow handle. */
-    private val openSidebarReceiver = object : BroadcastReceiver() {
+    /**
+     * Receives open requests from the system-server input filter and suppression changes while
+     * a runtime permission prompt is on screen.
+     */
+    private val sidebarReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_OPEN_SIDEBAR) return
-            handler.post {
-                if (showSideline && isShowingSideline && !isShowingSidebar) {
-                    showSidebar()
+            if (intent == null) return
+            when (intent.action) {
+                ACTION_OPEN_SIDEBAR -> handler.post {
+                    if (showSideline && isShowingSideline && !isShowingSidebar &&
+                        !isSidelineSuppressed
+                    ) {
+                        showSidebar()
+                    }
+                }
+                ACTION_SET_SIDEBAR_SUPPRESSED -> {
+                    val suppressed = intent.getBooleanExtra(EXTRA_SUPPRESSED, false)
+                    handler.post { setSidelineSuppressed(suppressed) }
                 }
             }
         }
@@ -167,6 +182,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val BACK_GESTURE_SCALE_LEFT = "back_gesture_inset_scale_left"
         private const val BACK_GESTURE_SCALE_RIGHT = "back_gesture_inset_scale_right"
         const val ACTION_OPEN_SIDEBAR = "com.ys.sidebar.OPEN_SIDEBAR"
+        private const val ACTION_SET_SIDEBAR_SUPPRESSED = "com.ys.sidebar.SET_SIDEBAR_SUPPRESSED"
+        private const val EXTRA_SUPPRESSED = "suppressed"
 
         //是否展示侧边条
         const val SIDELINE = "sideline"
@@ -204,13 +221,13 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         serviceStarted = true
         runCatching {
-            registerReceiver(
-                openSidebarReceiver,
-                IntentFilter(ACTION_OPEN_SIDEBAR),
-                Context.RECEIVER_NOT_EXPORTED
-            )
+            val filter = IntentFilter().apply {
+                addAction(ACTION_OPEN_SIDEBAR)
+                addAction(ACTION_SET_SIDEBAR_SUPPRESSED)
+            }
+            registerReceiver(sidebarReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         }.onFailure {
-            logger.e("register openSidebarReceiver failed: $it")
+            logger.e("register sidebarReceiver failed: $it")
         }
 
         isShowingSidebar = false
@@ -266,7 +283,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
         contentResolver.unregisterContentObserver(layoutSettingsObserver)
-        runCatching { unregisterReceiver(openSidebarReceiver) }
+        runCatching { unregisterReceiver(sidebarReceiver) }
         runCatching {
             iActivityManager?.unregisterUserSwitchObserver(userSwitchObserver)
         }.onFailure {
@@ -291,11 +308,60 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     override fun showSidebar() {
         logger.d("showSidebar")
-        if (isShowingSidebar) return
+        if (isShowingSidebar || isSidelineSuppressed) return
         isShowingSidebar = true
         sidebarView = createView().apply { showView() }
         setSidelineTouchable(false)
         animateHideSideline()
+    }
+
+    private fun setSidelineSuppressed(suppressed: Boolean) {
+        if (isSidelineSuppressed == suppressed) return
+        isSidelineSuppressed = suppressed
+        logger.d("setSidelineSuppressed($suppressed)")
+        if (suppressed) {
+            // The permission prompt is modal. If the launcher panel happens to be open, close it
+            // too so no overlay remains above the prompt.
+            if (isShowingSidebar) {
+                sidebarView?.removeView(animate = false)
+            }
+            removeSidelineWindow()
+        } else {
+            restoreSidelineIfAllowed()
+        }
+    }
+
+    /**
+     * Removes the handle window entirely while a permission prompt is visible. Making it merely
+     * non-touchable is not enough: WindowManager/InputDispatcher still consider any visible
+     * overlay above the prompt as obscuring it, which makes the prompt ignore touches.
+     */
+    private fun removeSidelineWindow() {
+        sideLineView.animate().cancel()
+        if (isShowingSideline) {
+            isShowingSideline = false
+            if (isSidelineViewAdded) {
+                isSidelineViewAdded = false
+                handler.post {
+                    runCatching {
+                        windowManager.removeViewImmediate(sideLineView)
+                    }.onFailure { e ->
+                        logger.e("failed to remove suppressed sideline view: ${e.message}")
+                    }
+                }
+            }
+        }
+        syncSidebarEdgeGesture()
+    }
+
+    private fun restoreSidelineIfAllowed() {
+        if (!serviceStarted || !showSideline || isShowingSidebar || isSidelineSuppressed) return
+        if (!isShowingSideline) {
+            showView()
+        } else {
+            setSidelineTouchable(true)
+            animateShowSideline()
+        }
     }
 
     override fun beginMoveSideline() {
@@ -360,12 +426,13 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             override fun onRemove() {
                 logger.d("sidebar view removed")
                 sidebarView = null
-                if (isShowingSideline && isShowingSidebar && showSideline) {
-                    isShowingSidebar = false
+                val wasPanelOpen = isShowingSidebar
+                isShowingSidebar = false
+                if (wasPanelOpen && isShowingSideline && showSideline && !isSidelineSuppressed) {
                     setSidelineTouchable(true)
                     animateShowSideline()
                 } else {
-                    isShowingSidebar = false
+                    restoreSidelineIfAllowed()
                 }
             }
         })
@@ -478,6 +545,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      */
     private fun syncSidebarEdgeGesture() {
         if (!serviceStarted || !showSideline || !isShowingSideline || isShowingSidebar ||
+            isSidelineSuppressed ||
             sidelinePositionX == 0 || sidelineWindowWidth <= 0 || sidelineWindowHeight <= 0
         ) {
             publishSidebarEdgeGesture(0, 0, 0, 0, 0)
@@ -529,7 +597,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun showView() {
-        if (isShowingSideline) return
+        if (isShowingSideline || isSidelineSuppressed) return
 
         logger.d("showView")
         // A previous hide animation may have left the view translated off screen.
@@ -551,8 +619,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         isShowingSideline = true
         handler.post {
+            if (isSidelineSuppressed || !isShowingSideline) return@post
             runCatching {
                 windowManager.addView(sideLineView, layoutParams)
+                isSidelineViewAdded = true
                 // Publish the exclusion again now that the view has a window handler.
                 sideLineView.post { updateGestureExclusion() }
                 syncSidebarEdgeGesture()
@@ -612,11 +682,14 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         if (isShowingSideline) {
             isShowingSideline = false
-            handler.post {
-                runCatching {
-                    windowManager.removeViewImmediate(sideLineView)
-                }.onFailure { e ->
-                    logger.e("failed to remove sideline view: ${e.message}")
+            if (isSidelineViewAdded) {
+                isSidelineViewAdded = false
+                handler.post {
+                    runCatching {
+                        windowManager.removeViewImmediate(sideLineView)
+                    }.onFailure { e ->
+                        logger.e("failed to remove sideline view: ${e.message}")
+                    }
                 }
             }
         }

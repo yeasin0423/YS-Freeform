@@ -41,6 +41,7 @@ final class SidebarEdgeGesture {
 
     private static final State DISABLED = new State(SIDE_NONE, 0, 0, 0, 0);
     private static volatile State state = DISABLED;
+    private static volatile boolean suspended;
 
     private SidebarEdgeGesture() {}
 
@@ -52,8 +53,14 @@ final class SidebarEdgeGesture {
         state = new State(side, left, top, right, bottom);
     }
 
+    /** Suspends interception without discarding the published rectangle. */
+    static void setSuspended(boolean value) {
+        suspended = value;
+    }
+
     /** Returns the side of the band containing the point, or {@link #SIDE_NONE}. */
     static int sideAt(float x, float y) {
+        if (suspended) return SIDE_NONE;
         State current = state;
         return current.contains(x, y) ? current.side : SIDE_NONE;
     }

@@ -83,8 +83,10 @@ The sidebar runs as a persistent handle attached to the screen edge. Tap the han
 inward from it to open the app picker; hold and drag the handle to reposition it. The handle's
 touch window stays close to the drawn pill so taps on controls near the screen edge still reach
 the app underneath. Inward swipes in the system back-gesture band beside the handle are caught by
-the input filter and open the sidebar instead of navigating back. The launcher's home screen has a
-gear that opens its settings page.
+the input filter and open the sidebar instead of navigating back. While a runtime permission
+prompt is showing, the handle hides automatically so the prompt's Allow/Deny buttons stay
+clickable, and it returns as soon as the prompt closes. The launcher's home screen has a gear that
+opens its settings page.
 
 From the sidebar settings page you can enable the sidebar, pin or suggest apps, and adjust the
 floating window size, sidebar handle size and three-finger swipe gesture.
