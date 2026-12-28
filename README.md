@@ -80,7 +80,8 @@ enabled by default and can be tuned or turned off from the sidebar settings:
 ### Sidebar launcher
 
 The sidebar runs as a persistent handle attached to the screen edge. Tap the handle or swipe
-inward from it to open the app picker; hold and drag the handle to reposition it. The handle's
+inward from it to open the app picker, which docks flush against that edge; hold and drag the
+handle to reposition it. The handle's
 touch window stays close to the drawn pill so taps on controls near the screen edge still reach
 the app underneath. Inward swipes in the system back-gesture band beside the handle are caught by
 the input filter and open the sidebar instead of navigating back. While a runtime permission

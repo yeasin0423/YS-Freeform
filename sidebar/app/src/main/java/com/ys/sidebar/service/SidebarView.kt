@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -70,7 +71,6 @@ class SidebarView(
     }
 
     companion object {
-        private const val OFFSET_X = 90
         private const val PANEL_ANIMATION_MS = 300L
         private const val PACKAGE = "com.ys.freeform"
         private const val ACTION = "com.ys.freeform.START_FREEFORM"
@@ -102,6 +102,7 @@ class SidebarView(
                     SidebarComposeView(
                         viewModel = viewModel,
                         launchApp = { launchAppInFreeform(it) },
+                        dockRight = sidebarPositionX >= 0,
                         modifier = Modifier
                             .fillMaxHeight()
                             .wrapContentWidth()
@@ -163,8 +164,9 @@ class SidebarView(
                 // Start the panel one panel-width beyond the docked edge, then slide the window
                 // itself into place. Translating the child view only clips it inside the
                 // already-positioned window, which made the right-side panel look like it came
-                // from the opposite edge for the first few frames.
-                layoutParams.x = targetX + sidebarPositionX * panelSlideDistance()
+                // from the opposite edge for the first few frames. With LEFT/RIGHT gravity a
+                // negative offset always moves the window past the docked edge.
+                layoutParams.x = targetX - panelSlideDistance()
                 windowManager.addView(composeView, layoutParams)
                 slidePanelIn(targetX)
                 SidebarOverlay.notifySystemPrepared(context)
@@ -197,7 +199,7 @@ class SidebarView(
     private fun slidePanelOut(targetX: Int, done: () -> Unit) {
         cancelSlideAnimation()
         val startX = layoutParams.x
-        val endX = targetX + sidebarPositionX * panelSlideDistance()
+        val endX = targetX - panelSlideDistance()
         val animation = ValueAnimator.ofInt(startX, endX).apply {
             duration = PANEL_ANIMATION_MS
             interpolator = AccelerateInterpolator()
@@ -257,7 +259,7 @@ class SidebarView(
                 finishRemove()
                 return@post
             }
-            slidePanelOut(sidebarTargetX(context.resources.displayMetrics.widthPixels)) {
+            slidePanelOut(0) {
                 finishRemove()
             }
         }
@@ -278,11 +280,7 @@ class SidebarView(
         callback.onRemove()
     }
 
-    private fun sidebarTargetX(screenWidth: Int): Int =
-        sidebarPositionX * (screenWidth / 2 - OFFSET_X)
-
     fun updateSidebarPosition() {
-        val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
         val sidebarHeight = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             screenHeight / 3
@@ -298,9 +296,13 @@ class SidebarView(
         }
 
         layoutParams.apply {
+            // Anchor the panel directly to the physical screen edge on the side the handle was
+            // moved to. Using edge gravity keeps the card flush regardless of its measured width.
+            gravity = (if (sidebarPositionX >= 0) Gravity.RIGHT else Gravity.LEFT) or
+                    Gravity.CENTER_VERTICAL
             width = LayoutParams.WRAP_CONTENT
             height = sidebarHeight
-            x = sidebarTargetX(screenWidth)
+            x = 0
             y = sidebarPositionY
         }
 

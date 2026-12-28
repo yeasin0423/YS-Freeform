@@ -3,6 +3,7 @@ package com.ys.sidebar.service
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +28,16 @@ import com.ys.sidebar.bean.AppInfo
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
+    dockRight: Boolean,
     modifier: Modifier = Modifier
 ) {
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
+    val panelShape = RoundedCornerShape(
+        topStart = if (dockRight) 16.dp else 0.dp,
+        topEnd = if (dockRight) 0.dp else 16.dp,
+        bottomEnd = if (dockRight) 0.dp else 16.dp,
+        bottomStart = if (dockRight) 16.dp else 0.dp
+    )
     ElevatedCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -37,8 +45,15 @@ fun SidebarComposeView(
         elevation = CardDefaults.cardElevation(
             defaultElevation = 6.dp
         ),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier.padding(12.dp)
+        shape = panelShape,
+        // No outer padding on the docked edge: the panel sits flush against the screen edge
+        // with square outer corners and rounded inner corners.
+        modifier = modifier.absolutePadding(
+            left = if (dockRight) 12.dp else 0.dp,
+            top = 12.dp,
+            right = if (dockRight) 0.dp else 12.dp,
+            bottom = 12.dp
+        )
     ) {
         LazyColumn {
             item {
