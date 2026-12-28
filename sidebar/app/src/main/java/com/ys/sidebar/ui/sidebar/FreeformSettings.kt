@@ -45,8 +45,8 @@ data class FreeformSettings(
         const val DEFAULT_GESTURE_DURATION_MS = 700
         const val DEFAULT_WINDOW_WIDTH_PERCENT = 60
         const val DEFAULT_WINDOW_HEIGHT_PERCENT = 53
-        const val DEFAULT_PANEL_WIDTH_DP = 80
-        const val DEFAULT_PANEL_HEIGHT_DP = 200
+        const val DEFAULT_PANEL_WIDTH_DP = 60
+        const val DEFAULT_PANEL_HEIGHT_DP = 150
         // The target display is 448 dpi (density 2.8): 80dp x 5dp is the old 224x14 pixel pill.
         const val DEFAULT_PILL_HEIGHT_DP = 80
         const val DEFAULT_PILL_THICKNESS_DP = 5

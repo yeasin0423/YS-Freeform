@@ -26,14 +26,27 @@ import com.ys.sidebar.bean.AppInfo
 
 internal const val SIDEBAR_PANEL_PADDING_DP = 12
 
+private const val ICON_WIDTH_FRACTION = 0.70f
+private const val ICONS_PER_HEIGHT = 3.5f
+private const val MIN_ICON_SIZE_DP = 32f
+private const val MAX_ICON_SIZE_DP = 64f
+private const val ICON_PADDING_FRACTION = 0.16f
+
 @Composable
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
     dockRight: Boolean,
+    panelWidthDp: Int,
+    panelHeightDp: Int,
     modifier: Modifier = Modifier
 ) {
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
+    val iconSize = minOf(
+        panelWidthDp * ICON_WIDTH_FRACTION,
+        panelHeightDp / ICONS_PER_HEIGHT
+    ).coerceIn(MIN_ICON_SIZE_DP, MAX_ICON_SIZE_DP).dp
+    val iconPadding = (iconSize.value * ICON_PADDING_FRACTION).dp
     val panelShape = RoundedCornerShape(
         topStart = if (dockRight) 16.dp else 0.dp,
         topEnd = if (dockRight) 0.dp else 16.dp,
@@ -65,8 +78,8 @@ fun SidebarComposeView(
                     ),
                     contentDescription = viewModel.allAppActivity.label,
                     modifier = Modifier
-                        .size(50.dp)
-                        .padding(8.dp)
+                        .size(iconSize)
+                        .padding(iconPadding)
                         .clickable {
                             launchApp(viewModel.allAppActivity)
                         }
@@ -78,8 +91,8 @@ fun SidebarComposeView(
                     if (!appInfo.isPinned && index > 0 && sidebarAppList[index - 1].isPinned) {
                         HorizontalDivider(
                             modifier = Modifier
-                                .width(50.dp)
-                                .padding(8.dp)
+                                .width(iconSize)
+                                .padding(iconPadding)
                         )
                     }
                     Image(
@@ -88,8 +101,8 @@ fun SidebarComposeView(
                         ),
                         contentDescription = appInfo.label,
                         modifier = Modifier
-                            .size(50.dp)
-                            .padding(8.dp)
+                            .size(iconSize)
+                            .padding(iconPadding)
                             .clickable {
                                 launchApp(appInfo)
                             }
