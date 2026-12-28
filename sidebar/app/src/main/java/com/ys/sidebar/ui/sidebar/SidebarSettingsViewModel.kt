@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ys.sidebar.app.SidebarApplication
 import com.ys.sidebar.bean.SidebarAppInfo
 import com.ys.sidebar.room.DatabaseRepository
+import com.ys.sidebar.service.ServiceViewModel.Companion.DEFAULT_SHOW_PREDICTED_APPS
 import com.ys.sidebar.service.ServiceViewModel.Companion.KEY_SHOW_PREDICTED_APPS
 import com.ys.sidebar.service.ServiceViewModel.Companion.MAX_PREDICTED_APPS
 import com.ys.sidebar.service.ServiceViewModel.Companion.PREDICTION_UI_SURFACE
@@ -188,7 +189,7 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     }
 
     fun isPredictedAppsEnabled(): Boolean =
-        isEnabled && sp.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
+        isEnabled && sp.getBoolean(KEY_SHOW_PREDICTED_APPS, DEFAULT_SHOW_PREDICTED_APPS)
 
     fun setPredictedAppsEnabled(enabled: Boolean) {
         if (!isEnabled) return

@@ -90,8 +90,9 @@ prompt is showing, the handle hides automatically so the prompt's Allow/Deny but
 clickable, and it returns as soon as the prompt closes. The launcher's home screen has a gear that
 opens its settings page.
 
-From the sidebar settings page you can enable the sidebar, pin or suggest apps, and adjust the
-floating window size, sidebar panel size, sidebar handle size and three-finger swipe gesture.
+From the sidebar settings page you can enable the sidebar, pin or suggest apps (suggestions are
+off by default), and adjust the floating window size, sidebar panel size, sidebar handle size and
+three-finger swipe gesture.
 
 ## ⚙️ Configuration
 

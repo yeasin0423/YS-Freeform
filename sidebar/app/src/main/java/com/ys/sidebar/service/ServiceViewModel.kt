@@ -65,7 +65,9 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     private var appPredictor: AppPredictor? = null
     private val handlerExecutor = HandlerExecutor(Handler(Looper.getMainLooper()))
     private var callbacksRegistered = false
-    private var showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
+    private var showPredictedApps = sharedPrefs.getBoolean(
+        KEY_SHOW_PREDICTED_APPS, DEFAULT_SHOW_PREDICTED_APPS
+    )
         set(value) {
             if (field == value) return
             field = value
@@ -186,7 +188,9 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
             when (key) {
                 KEY_SHOW_PREDICTED_APPS -> {
-                    showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
+                    showPredictedApps = sharedPrefs.getBoolean(
+                        KEY_SHOW_PREDICTED_APPS, DEFAULT_SHOW_PREDICTED_APPS
+                    )
                 }
             }
         }
@@ -198,6 +202,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         const val MAX_PREDICTED_APPS = 6
         const val PREDICTION_UI_SURFACE = "hotseat"
         const val KEY_SHOW_PREDICTED_APPS = "sidebar_show_predicted_apps"
+        const val DEFAULT_SHOW_PREDICTED_APPS = false
         const val PROFILE_AVAILABLE = "android.intent.action.PROFILE_AVAILABLE"
         const val PROFILE_UNAVAILABLE = "android.intent.action.PROFILE_UNAVAILABLE"
     }
