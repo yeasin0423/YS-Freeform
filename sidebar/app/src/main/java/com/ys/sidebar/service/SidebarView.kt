@@ -1,8 +1,6 @@
 package com.ys.sidebar.service
 
 import android.annotation.SuppressLint
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -15,7 +13,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManagerHidden.LayoutParams
-import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -132,7 +129,13 @@ class SidebarView(
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
+            // A focusable window is touch-modal by default: its touchable region expands to
+            // the task and it swallows every outside touch. NOT_TOUCH_MODAL keeps the touchable
+            // region to the panel itself, and WATCH_OUTSIDE_TOUCH then delivers the first touch
+            // outside the panel as ACTION_OUTSIDE so the panel can dismiss immediately.
             flags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
             format = PixelFormat.RGBA_8888
             // The panel slides in by moving its whole window. A system window animation would
@@ -147,7 +150,9 @@ class SidebarView(
 
         composeView.translationX = 0f
         composeView.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_UP) {
+            if (event.action == MotionEvent.ACTION_OUTSIDE ||
+                event.action == MotionEvent.ACTION_UP
+            ) {
                 removeView()
                 true
             } else {
@@ -170,7 +175,7 @@ class SidebarView(
                 SidebarOverlay.notifySystemPrepared(context)
             }.onFailure {
                 logger.e("wm.addView failed, bail out", it)
-                removeView(animate = false)
+                removeView()
             }
         }
     }
@@ -194,30 +199,6 @@ class SidebarView(
         animation.start()
     }
 
-    private fun slidePanelOut(targetX: Int, done: () -> Unit) {
-        cancelSlideAnimation()
-        val startX = layoutParams.x
-        val endX = targetX - panelSlideDistance()
-        val animation = ValueAnimator.ofInt(startX, endX).apply {
-            duration = PANEL_ANIMATION_MS
-            interpolator = AccelerateInterpolator()
-            addUpdateListener { animator ->
-                applyPanelX(animator.animatedValue as Int)
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (slideAnimator !== animation) return
-                    slideAnimator = null
-                    done()
-                }
-            })
-        }
-        // Publish before starting: with the animation scale at zero the animator finishes
-        // inside start(), and the end callback has to recognise it.
-        slideAnimator = animation
-        animation.start()
-    }
-
     private fun applyPanelX(x: Int) {
         layoutParams.x = x
         runCatching {
@@ -233,34 +214,13 @@ class SidebarView(
         animator?.cancel()
     }
 
-    fun removeView(animate: Boolean = true) {
-        if (disposed) return
-        if (isClosing) {
-            if (animate) return
-            // An immediate removal (service teardown) supersedes an in-flight close animation.
-            cancelSlideAnimation()
-            handler.post { finishRemove() }
-            return
-        }
-
-        logger.d("removeView animate=$animate")
+    fun removeView() {
+        if (disposed || isClosing) return
+        logger.d("removeView")
         isShowing = false
         isClosing = true
-        if (!animate) {
-            cancelSlideAnimation()
-            handler.post { finishRemove() }
-            return
-        }
-        handler.post {
-            if (disposed) return@post
-            if (composeView.parent == null) {
-                finishRemove()
-                return@post
-            }
-            slidePanelOut(0) {
-                finishRemove()
-            }
-        }
+        cancelSlideAnimation()
+        handler.post { finishRemove() }
     }
 
     private fun finishRemove() {

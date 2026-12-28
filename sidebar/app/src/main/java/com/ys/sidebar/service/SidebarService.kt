@@ -339,7 +339,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             // The permission prompt is modal. If the launcher panel happens to be open, close it
             // too so no overlay remains above the prompt.
             if (isShowingSidebar) {
-                sidebarView?.removeView(animate = false)
+                sidebarView?.removeView()
             }
             removeSidelineWindow()
         } else {
@@ -711,7 +711,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         syncSidebarEdgeGesture()
 
-        sidebarView?.removeView(animate = false) ?: logger.d("sidebarView is null")
+        sidebarView?.removeView() ?: logger.d("sidebarView is null")
     }
 
     private fun animateHideSideline() {
