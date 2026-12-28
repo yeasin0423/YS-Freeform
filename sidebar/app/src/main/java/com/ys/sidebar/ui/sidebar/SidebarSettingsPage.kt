@@ -187,6 +187,44 @@ fun SidebarSettingsPage(
             }
 
             item {
+                SettingsSectionHeader(stringResource(R.string.freeform_panel))
+            }
+            item {
+                SettingSlider(
+                    title = stringResource(R.string.freeform_panel_width),
+                    valueText = stringResource(
+                        R.string.freeform_dp_value, settings.panelWidthDp
+                    ),
+                    value = settings.panelWidthDp.toFloat(),
+                    valueRange = FreeformSettings.PANEL_WIDTH_RANGE.toFloatRange(5f),
+                    steps = FreeformSettings.PANEL_WIDTH_RANGE.stepCount(5f),
+                    enabled = canEdit,
+                    onValueChange = { width ->
+                        viewModel.updateFreeformSettings {
+                            it.copy(panelWidthDp = width)
+                        }
+                    }
+                )
+            }
+            item {
+                SettingSlider(
+                    title = stringResource(R.string.freeform_panel_height),
+                    valueText = stringResource(
+                        R.string.freeform_dp_value, settings.panelHeightDp
+                    ),
+                    value = settings.panelHeightDp.toFloat(),
+                    valueRange = FreeformSettings.PANEL_HEIGHT_RANGE.toFloatRange(10f),
+                    steps = FreeformSettings.PANEL_HEIGHT_RANGE.stepCount(10f),
+                    enabled = canEdit,
+                    onValueChange = { height ->
+                        viewModel.updateFreeformSettings {
+                            it.copy(panelHeightDp = height)
+                        }
+                    }
+                )
+            }
+
+            item {
                 SettingsSectionHeader(stringResource(R.string.freeform_pill))
             }
             item {

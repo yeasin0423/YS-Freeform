@@ -21,6 +21,8 @@ public final class FreeformSettings {
     public static final String KEY_GESTURE_DURATION_MS = "ys_freeform_gesture_duration_ms";
     public static final String KEY_WINDOW_WIDTH_PERCENT = "ys_freeform_window_width_percent";
     public static final String KEY_WINDOW_HEIGHT_PERCENT = "ys_freeform_window_height_percent";
+    public static final String KEY_PANEL_WIDTH_DP = "ys_freeform_panel_width_dp";
+    public static final String KEY_PANEL_HEIGHT_DP = "ys_freeform_panel_height_dp";
     public static final String KEY_PILL_HEIGHT_DP = "ys_freeform_pill_height_dp";
     public static final String KEY_PILL_THICKNESS_DP = "ys_freeform_pill_thickness_dp";
 
@@ -30,6 +32,8 @@ public final class FreeformSettings {
     public static final int DEFAULT_GESTURE_DURATION_MS = 700;
     public static final int DEFAULT_WINDOW_WIDTH_PERCENT = 60;
     public static final int DEFAULT_WINDOW_HEIGHT_PERCENT = 53;
+    public static final int DEFAULT_PANEL_WIDTH_DP = 80;
+    public static final int DEFAULT_PANEL_HEIGHT_DP = 200;
     // The visible sidebar handle, not the touch window around it. The target display is 448 dpi
     // (density 2.8), so 80dp x 5dp reproduces the previous fixed 224x14 pixel pill.
     public static final int DEFAULT_PILL_HEIGHT_DP = 80;
@@ -45,6 +49,10 @@ public final class FreeformSettings {
     public static final int MAX_DURATION_MS = 2000;
     public static final int MIN_WINDOW_PERCENT = 20;
     public static final int MAX_WINDOW_PERCENT = 100;
+    public static final int MIN_PANEL_WIDTH_DP = 50;
+    public static final int MAX_PANEL_WIDTH_DP = 120;
+    public static final int MIN_PANEL_HEIGHT_DP = 120;
+    public static final int MAX_PANEL_HEIGHT_DP = 500;
     public static final int MIN_PILL_HEIGHT_DP = 40;
     public static final int MAX_PILL_HEIGHT_DP = 200;
     public static final int MIN_PILL_THICKNESS_DP = 3;
@@ -89,6 +97,16 @@ public final class FreeformSettings {
     public static int windowHeightPercent(Context context) {
         return clamp(getInt(context, KEY_WINDOW_HEIGHT_PERCENT, DEFAULT_WINDOW_HEIGHT_PERCENT),
                 MIN_WINDOW_PERCENT, MAX_WINDOW_PERCENT);
+    }
+
+    public static int panelWidthDp(Context context) {
+        return clamp(getInt(context, KEY_PANEL_WIDTH_DP, DEFAULT_PANEL_WIDTH_DP),
+                MIN_PANEL_WIDTH_DP, MAX_PANEL_WIDTH_DP);
+    }
+
+    public static int panelHeightDp(Context context) {
+        return clamp(getInt(context, KEY_PANEL_HEIGHT_DP, DEFAULT_PANEL_HEIGHT_DP),
+                MIN_PANEL_HEIGHT_DP, MAX_PANEL_HEIGHT_DP);
     }
 
     public static int pillHeightDp(Context context) {

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.ys.sidebar.bean.AppInfo
 
+internal const val SIDEBAR_PANEL_PADDING_DP = 12
+
 @Composable
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
@@ -49,13 +51,13 @@ fun SidebarComposeView(
         // No outer padding on the docked edge: the panel sits flush against the screen edge
         // with square outer corners and rounded inner corners.
         modifier = modifier.absolutePadding(
-            left = if (dockRight) 12.dp else 0.dp,
-            top = 12.dp,
-            right = if (dockRight) 0.dp else 12.dp,
-            bottom = 12.dp
+            left = if (dockRight) SIDEBAR_PANEL_PADDING_DP.dp else 0.dp,
+            top = SIDEBAR_PANEL_PADDING_DP.dp,
+            right = if (dockRight) 0.dp else SIDEBAR_PANEL_PADDING_DP.dp,
+            bottom = SIDEBAR_PANEL_PADDING_DP.dp
         )
     ) {
-        LazyColumn {
+        LazyColumn(horizontalAlignment = Alignment.CenterHorizontally) {
             item {
                 Icon(
                     painter = rememberDrawablePainter(

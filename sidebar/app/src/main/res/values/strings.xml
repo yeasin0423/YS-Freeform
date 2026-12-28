@@ -18,6 +18,9 @@
     <string name="freeform_window_width">Width</string>
     <string name="freeform_window_height">Height</string>
     <string name="freeform_percent_value">%1$d%%</string>
+    <string name="freeform_panel">Sidebar panel</string>
+    <string name="freeform_panel_width">Panel width</string>
+    <string name="freeform_panel_height">Panel height</string>
     <string name="freeform_pill">Sidebar handle</string>
     <string name="freeform_pill_height">Handle length</string>
     <string name="freeform_pill_thickness">Handle thickness</string>

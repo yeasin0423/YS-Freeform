@@ -71,12 +71,18 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val handler = Handler(Looper.getMainLooper())
 
     /**
-     * The handle size and the system back-gesture sensitivity both affect the overlay geometry.
-     * Rebuild the handle whenever any of those settings changes while the service keeps running.
+     * The handle size, panel size and the system back-gesture sensitivity all affect the overlay
+     * geometry. Rebuild the handle and any open panel when one of those settings changes while
+     * the service keeps running.
      */
     private val layoutSettingsObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
-            handler.post { updatePillGeometry() }
+            handler.post {
+                updatePillGeometry()
+                if (isShowingSidebar) {
+                    sidebarView?.updateSidebarPosition()
+                }
+            }
         }
     }
     /**
@@ -239,6 +245,16 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
         contentResolver.registerContentObserver(
             Settings.Global.getUriFor(FreeformSettings.KEY_PILL_THICKNESS_DP),
+            false,
+            layoutSettingsObserver
+        )
+        contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(FreeformSettings.KEY_PANEL_WIDTH_DP),
+            false,
+            layoutSettingsObserver
+        )
+        contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(FreeformSettings.KEY_PANEL_HEIGHT_DP),
             false,
             layoutSettingsObserver
         )

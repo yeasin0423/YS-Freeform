@@ -103,6 +103,8 @@ directly without a persistent Binder link.
 | --- | --- | --- | --- |
 | Floating window width | `ys_freeform_window_width_percent` | `60` (%) | 30–100% |
 | Floating window height | `ys_freeform_window_height_percent` | `53` (%) | 20–95% |
+| Sidebar panel width | `ys_freeform_panel_width_dp` | `80` dp | 50–120 dp |
+| Sidebar panel height | `ys_freeform_panel_height_dp` | `200` dp | 120–500 dp |
 | Sidebar handle length | `ys_freeform_pill_height_dp` | `80` dp | 40–200 dp |
 | Sidebar handle thickness | `ys_freeform_pill_thickness_dp` | `5` dp | 3–16 dp |
 | Gesture launch toggle | `ys_freeform_gesture_enabled` | `1` (on) | `0` or `1` |

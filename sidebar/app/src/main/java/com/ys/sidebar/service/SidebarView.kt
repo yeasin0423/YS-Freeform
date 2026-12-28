@@ -19,8 +19,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AbstractComposeView
@@ -33,6 +32,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ys.sidebar.app.SidebarApplication
 import com.ys.sidebar.bean.AppInfo
+import com.ys.sidebar.ui.sidebar.FreeformSettings
 import com.ys.sidebar.ui.theme.SidebarTheme
 import com.ys.sidebar.utils.Logger
 import com.ys.sidebar.utils.SidebarOverlay
@@ -103,9 +103,7 @@ class SidebarView(
                         viewModel = viewModel,
                         launchApp = { launchAppInFreeform(it) },
                         dockRight = sidebarPositionX >= 0,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .wrapContentWidth()
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
@@ -282,11 +280,11 @@ class SidebarView(
 
     fun updateSidebarPosition() {
         val screenHeight = context.resources.displayMetrics.heightPixels
-        val sidebarHeight = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            screenHeight / 3
-        } else {
-            (screenHeight * 0.8f).roundToInt()
-        }
+        val settings = FreeformSettings.read(context.contentResolver)
+        val panelWidth = dpToPx(settings.panelWidthDp + SIDEBAR_PANEL_PADDING_DP)
+        val panelHeight = dpToPx(
+            settings.panelHeightDp + SIDEBAR_PANEL_PADDING_DP * 2
+        ).coerceAtMost(screenHeight)
 
         sidebarPositionX = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1)
         sidebarPositionY = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
@@ -300,8 +298,8 @@ class SidebarView(
             // moved to. Using edge gravity keeps the card flush regardless of its measured width.
             gravity = (if (sidebarPositionX >= 0) Gravity.RIGHT else Gravity.LEFT) or
                     Gravity.CENTER_VERTICAL
-            width = LayoutParams.WRAP_CONTENT
-            height = sidebarHeight
+            width = panelWidth
+            height = panelHeight
             x = 0
             y = sidebarPositionY
         }
@@ -319,6 +317,9 @@ class SidebarView(
             }
         }
     }
+
+    private fun dpToPx(dp: Int): Int =
+        (dp * context.resources.displayMetrics.density).roundToInt()
 
     interface Callback {
         fun onRemove()
