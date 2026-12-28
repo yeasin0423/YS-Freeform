@@ -177,8 +177,9 @@ changes from the debug key to your release key, so old app data cannot be carrie
   Zygisk native library.
 - Installs or updates `com.ys.freeform` from `apps/core.apk` and `com.ys.sidebar` from
   `apps/sidebar.apk` when missing or when the bundled APK differs from the installed one.
-- Grants the `SYSTEM_ALERT_WINDOW` appop to both apps, and grants `WRITE_SECURE_SETTINGS` and
-  `INTERACT_ACROSS_USERS` to the sidebar.
+- Grants the `SYSTEM_ALERT_WINDOW` appop to both apps, and grants `WRITE_SECURE_SETTINGS`,
+  `INTERACT_ACROSS_USERS` and `PACKAGE_USAGE_STATS` (plus the usage-access appop) to the sidebar so
+  app suggestions work. If usage access is unavailable, the sidebar still opens without suggestions.
 - Allows background execution and activity for the sidebar and adds it to the battery
   optimization whitelist (unrestricted battery usage).
 - Starts the sidebar service as user 0. The `BOOT_COMPLETED` receiver remains as a secondary

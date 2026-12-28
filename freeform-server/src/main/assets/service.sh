@@ -130,6 +130,14 @@ if install_or_update "$SIDEBAR_PACKAGE" "$APPS_DIR/sidebar.apk" "$SIDEBAR_PACKAG
     else
         log "WARNING: could not grant INTERACT_ACROSS_USERS to $SIDEBAR_PACKAGE"
     fi
+    if pm grant --user 0 "$SIDEBAR_PACKAGE" android.permission.PACKAGE_USAGE_STATS 2>/dev/null; then
+        log "Granted PACKAGE_USAGE_STATS to $SIDEBAR_PACKAGE"
+    else
+        log "WARNING: could not grant PACKAGE_USAGE_STATS to $SIDEBAR_PACKAGE"
+    fi
+    appops set --user 0 "$SIDEBAR_PACKAGE" GET_USAGE_STATS allow 2>/dev/null \
+        && log "Granted usage access appop to $SIDEBAR_PACKAGE" \
+        || log "WARNING: could not grant usage access appop to $SIDEBAR_PACKAGE"
 
     appops set --user 0 "$SIDEBAR_PACKAGE" RUN_IN_BACKGROUND allow 2>/dev/null \
         && log "Allowed background execution for $SIDEBAR_PACKAGE" \

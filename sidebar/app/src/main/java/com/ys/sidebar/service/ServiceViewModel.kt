@@ -240,14 +240,31 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
             logger.e("appPredictionManager is null!")
             return
         }
-        appPredictor = manager.createAppPredictionSession(
-            AppPredictionContext.Builder(appContext)
-                .setUiSurface(PREDICTION_UI_SURFACE)
-                .setPredictedTargetCount(MAX_PREDICTED_APPS)
-                .build()
-        ).apply {
-            registerPredictionUpdates(handlerExecutor, appPredictionCallback)
-            requestPredictionUpdate()
+        val predictor = runCatching {
+            manager.createAppPredictionSession(
+                AppPredictionContext.Builder(appContext)
+                    .setUiSurface(PREDICTION_UI_SURFACE)
+                    .setPredictedTargetCount(MAX_PREDICTED_APPS)
+                    .build()
+            )
+        }.onFailure { error ->
+            // PACKAGE_USAGE_STATS may be unavailable or revoked; suggestions are optional and
+            // must never take down the sidebar service.
+            logger.w("app predictions unavailable: $error")
+        }.getOrNull()
+        if (predictor == null) {
+            predictedAppList.value = emptyList()
+            return
+        }
+        appPredictor = predictor
+        runCatching {
+            predictor.registerPredictionUpdates(handlerExecutor, appPredictionCallback)
+            predictor.requestPredictionUpdate()
+        }.onFailure { error ->
+            logger.w("could not start app predictions: $error")
+            appPredictor = null
+            runCatching { predictor.destroy() }
+            predictedAppList.value = emptyList()
         }
     }
 

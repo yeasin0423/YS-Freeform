@@ -200,21 +200,44 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
 
     private fun registerAppPredictionCallback() {
         if (appPredictor != null) return
-        appPredictor = appPredictionManager?.createAppPredictionSession(
-            AppPredictionContext.Builder(appContext)
-                .setUiSurface(PREDICTION_UI_SURFACE)
-                .setPredictedTargetCount(MAX_PREDICTED_APPS)
-                .build()
-        )?.apply {
-            registerPredictionUpdates(handlerExecutor, appPredictionCallback)
-            requestPredictionUpdate()
+        val manager = appPredictionManager
+        if (manager == null) {
+            logger.w("appPredictionManager is null")
+            predictedKeys.value = emptySet()
+            return
+        }
+        val predictor = runCatching {
+            manager.createAppPredictionSession(
+                AppPredictionContext.Builder(appContext)
+                    .setUiSurface(PREDICTION_UI_SURFACE)
+                    .setPredictedTargetCount(MAX_PREDICTED_APPS)
+                    .build()
+            )
+        }.onFailure { error ->
+            // PACKAGE_USAGE_STATS may be unavailable or revoked; suggestions are optional and
+            // must never take down the settings screen.
+            logger.w("app predictions unavailable: $error")
+        }.getOrNull()
+        if (predictor == null) {
+            predictedKeys.value = emptySet()
+            return
+        }
+        appPredictor = predictor
+        runCatching {
+            predictor.registerPredictionUpdates(handlerExecutor, appPredictionCallback)
+            predictor.requestPredictionUpdate()
+        }.onFailure { error ->
+            logger.w("could not start app predictions: $error")
+            appPredictor = null
+            runCatching { predictor.destroy() }
+            predictedKeys.value = emptySet()
         }
     }
 
     private fun unregisterAppPredictionCallback() {
         appPredictor?.let { predictor ->
-            predictor.unregisterPredictionUpdates(appPredictionCallback)
-            predictor.destroy()
+            runCatching { predictor.unregisterPredictionUpdates(appPredictionCallback) }
+            runCatching { predictor.destroy() }
         }
         appPredictor = null
         predictedKeys.value = emptySet()
