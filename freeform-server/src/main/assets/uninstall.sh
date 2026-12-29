@@ -13,9 +13,9 @@ mkdir -p "$CLEANUP_DIR" 2>/dev/null
 cat > "$CLEANUP_SCRIPT" <<'EOF'
 #!/system/bin/sh
 # Deferred cleanup installed by YS-Freeform's uninstall.sh. Waits until
-# Android is booted, uninstalls the two normal user apps, clears the
-# ys_freeform_* Settings.Global entries, and removes itself and its log once
-# both packages are gone.
+# Android is booted, uninstalls the two normal user apps, clears all of their
+# app data and the ys_freeform_* Settings.Global entries, removes runtime files,
+# and removes itself and its log once both packages are gone.
 
 SELF=/data/adb/service.d/ys-freeform-cleanup.sh
 LOG=/data/adb/ys-freeform-uninstall.log
@@ -38,11 +38,27 @@ package_installed_for_user() {
     pm list packages --user 0 2>/dev/null | grep -Fxq "package:$1"
 }
 
+remove_path() {
+    path="$1"
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        if rm -rf "$path" 2>/dev/null; then
+            log "removed $path"
+        else
+            log "could not remove $path"
+        fi
+    fi
+}
+
 uninstall_package() {
     package_name="$1"
     if ! package_installed "$package_name"; then
         log "$package_name is not installed"
         return 0
+    fi
+    if command -v am >/dev/null 2>&1; then
+        output="$(am force-stop --user 0 "$package_name" 2>&1)"
+        result=$?
+        log "am force-stop $package_name ($result): $(printf '%s' "$output" | tr '\n' ' ')"
     fi
     if package_installed_for_user "$package_name"; then
         output="$(pm uninstall --user 0 "$package_name" 2>&1)"
@@ -59,6 +75,19 @@ uninstall_package() {
         return 1
     fi
     return 0
+}
+
+# Clear both the Android-managed package data (SharedPreferences and the
+# sidebar Room database) and any directories left behind by an earlier
+# uninstall or a user-scoped removal.
+clear_package_data() {
+    package_name="$1"
+    output="$(pm clear --user 0 "$package_name" 2>&1)"
+    result=$?
+    log "pm clear --user 0 $package_name ($result): $(printf '%s' "$output" | tr '\n' ' ')"
+    remove_path "/data/data/$package_name"
+    remove_path "/data/user/0/$package_name"
+    remove_path "/data/user_de/0/$package_name"
 }
 
 clear_settings() {
@@ -101,9 +130,13 @@ log "starting cleanup"
 remaining=0
 uninstall_package "$SIDEBAR_PACKAGE" || remaining=1
 uninstall_package "$CORE_PACKAGE" || remaining=1
+clear_package_data "$SIDEBAR_PACKAGE"
+clear_package_data "$CORE_PACKAGE"
 dumpsys deviceidle whitelist -"$SIDEBAR_PACKAGE" >/dev/null 2>&1 || true
+dumpsys deviceidle whitelist -"$CORE_PACKAGE" >/dev/null 2>&1 || true
 clear_settings
-rm -rf /data/system/ys_freeform /data/adb/ys-freeform.log
+remove_path /data/system/ys_freeform
+remove_path /data/adb/ys-freeform.log
 
 if [ "$remaining" -eq 0 ]; then
     log "both packages removed"

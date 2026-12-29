@@ -2,6 +2,10 @@
 
 ui_print "- Installing YS-Freeform system-server code"
 
+# Cancel a deferred cleanup from an earlier uninstall so it cannot remove the
+# freshly installed apps and clear settings on the next boot.
+rm -f /data/adb/service.d/ys-freeform-cleanup.sh /data/adb/ys-freeform-uninstall.log
+
 if [ ! -f "$MODPATH/classes.dex" ]; then
     ui_print "! YS-Freeform classes.dex was not packaged; installation cannot continue"
     exit 1
