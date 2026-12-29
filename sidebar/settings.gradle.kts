@@ -13,6 +13,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "YS-Freeform-Sidebar"
+rootProject.name = "YS-Sidebar"
 include(":app", ":hidden-api")
 project(":hidden-api").projectDir = file("../hidden-api")

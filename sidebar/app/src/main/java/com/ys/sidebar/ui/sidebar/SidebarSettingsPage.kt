@@ -20,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,12 +45,11 @@ import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.ys.sidebar.R
 import com.ys.sidebar.bean.SidebarAppInfo
 import com.ys.sidebar.utils.toKey
-import kotlin.math.roundToInt
 
 /**
  * The launcher entry: manage which apps are pinned to the sidebar. The floating window and
  * gesture options live one tap away behind the gear, so the common task is not buried under
- * sliders and switches.
+ * the settings controls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,7 +149,7 @@ fun SidebarSettingsPage(
                 SettingsSectionHeader(stringResource(R.string.freeform_window_size))
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_window_width),
                     value = settings.windowWidthPercent,
                     valueRange = FreeformSettings.WIDTH_RANGE,
@@ -166,7 +164,7 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_window_height),
                     value = settings.windowHeightPercent,
                     valueRange = FreeformSettings.HEIGHT_RANGE,
@@ -185,7 +183,7 @@ fun SidebarSettingsPage(
                 SettingsSectionHeader(stringResource(R.string.freeform_panel))
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_panel_width),
                     value = settings.panelWidthDp,
                     valueRange = FreeformSettings.PANEL_WIDTH_RANGE,
@@ -200,7 +198,7 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_panel_height),
                     value = settings.panelHeightDp,
                     valueRange = FreeformSettings.PANEL_HEIGHT_RANGE,
@@ -215,9 +213,8 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_panel_icon_size),
-                    summary = stringResource(R.string.freeform_panel_icon_size_summary),
                     value = settings.panelIconSizeDp,
                     valueRange = FreeformSettings.PANEL_ICON_SIZE_RANGE,
                     valueText = { stringResource(R.string.freeform_dp_value, it) },
@@ -236,7 +233,7 @@ fun SidebarSettingsPage(
                 SettingsSectionHeader(stringResource(R.string.freeform_pill))
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_pill_height),
                     value = settings.pillHeightDp,
                     valueRange = FreeformSettings.PILL_HEIGHT_RANGE,
@@ -251,7 +248,7 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_pill_thickness),
                     value = settings.pillThicknessDp,
                     valueRange = FreeformSettings.PILL_THICKNESS_RANGE,
@@ -294,7 +291,7 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_gesture_distance),
                     value = settings.gestureDistanceDp,
                     valueRange = FreeformSettings.DISTANCE_RANGE,
@@ -309,7 +306,7 @@ fun SidebarSettingsPage(
                 )
             }
             item {
-                SettingSlider(
+                SettingStepper(
                     title = stringResource(R.string.freeform_gesture_duration),
                     value = settings.gestureDurationMs,
                     valueRange = FreeformSettings.DURATION_RANGE,
@@ -384,14 +381,12 @@ fun PointerCountSetting(
 }
 
 /**
- * A labeled continuous slider with single-unit steps. The thumb follows the finger smoothly while
- * the displayed value snaps to whole units. [onValueChange] previews each change in memory and
- * [onCommit] persists once when the drag or a +/- step finishes, so dragging does not issue one
- * Settings.Global write per frame.
+ * A labeled value row with single-unit decrement/increment buttons. Buttons avoid accidental
+ * changes while scrolling the settings list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingSlider(
+fun SettingStepper(
     title: String,
     value: Int,
     valueRange: IntRange,
@@ -399,26 +394,22 @@ fun SettingSlider(
     enabled: Boolean,
     onValueChange: (Int) -> Unit,
     onCommit: () -> Unit,
-    summary: String? = null,
     emphasizeTitle: Boolean = false
 ) {
-    var sliderValue by remember { mutableStateOf(value.toFloat()) }
-    var dragging by remember { mutableStateOf(false) }
-    // Keep the local thumb position while dragging, but follow external changes (Reset, +/-).
-    LaunchedEffect(value) {
-        if (!dragging) {
-            sliderValue = value.coerceIn(valueRange.first, valueRange.last).toFloat()
-        }
+    var currentValue by remember {
+        mutableStateOf(value.coerceIn(valueRange.first, valueRange.last))
     }
-    val displayValue = sliderValue.roundToInt()
-        .coerceIn(valueRange.first, valueRange.last)
+    // Follow external changes such as Reset and keep repeated quick taps in sync.
+    LaunchedEffect(value) {
+        currentValue = value.coerceIn(valueRange.first, valueRange.last)
+    }
+    val displayValue = currentValue.coerceIn(valueRange.first, valueRange.last)
 
     fun applyStep(delta: Int) {
-        // Read the live thumb value so quick repeated taps keep advancing before recomposition.
-        val current = sliderValue.roundToInt().coerceIn(valueRange.first, valueRange.last)
+        val current = currentValue.coerceIn(valueRange.first, valueRange.last)
         val next = (current + delta).coerceIn(valueRange.first, valueRange.last)
         if (next == current) return
-        sliderValue = next.toFloat()
+        currentValue = next
         onValueChange(next)
         onCommit()
     }
@@ -428,29 +419,20 @@ fun SettingSlider(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = if (emphasizeTitle) {
-                        MaterialTheme.typography.titleSmall
-                    } else {
-                        MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                    },
-                    color = if (emphasizeTitle) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.Unspecified
-                    }
-                )
-                if (summary != null) {
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-                }
-            }
+            Text(
+                text = title,
+                style = if (emphasizeTitle) {
+                    MaterialTheme.typography.titleSmall
+                } else {
+                    MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                },
+                color = if (emphasizeTitle) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.Unspecified
+                },
+                modifier = Modifier.weight(1f)
+            )
             IconButton(
                 onClick = { applyStep(-1) },
                 enabled = enabled && displayValue > valueRange.first,
@@ -477,30 +459,6 @@ fun SettingSlider(
                 Text(text = "+", fontSize = 20.sp, fontWeight = FontWeight.Medium)
             }
         }
-        Slider(
-            value = sliderValue.coerceIn(valueRange.first.toFloat(), valueRange.last.toFloat()),
-            onValueChange = { raw ->
-                dragging = true
-                val clamped = raw.coerceIn(
-                    valueRange.first.toFloat(),
-                    valueRange.last.toFloat()
-                )
-                sliderValue = clamped
-                onValueChange(clamped.roundToInt().coerceIn(valueRange.first, valueRange.last))
-            },
-            onValueChangeFinished = {
-                dragging = false
-                val snapped = sliderValue.roundToInt()
-                    .coerceIn(valueRange.first, valueRange.last)
-                sliderValue = snapped.toFloat()
-                onValueChange(snapped)
-                onCommit()
-            },
-            valueRange = valueRange.first.toFloat()..valueRange.last.toFloat(),
-            steps = 0,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
     HorizontalDivider()
 }
