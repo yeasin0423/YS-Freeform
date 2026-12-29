@@ -7,6 +7,5 @@ data class AppInfo(
     val icon: Drawable,
     val packageName: String,
     val activityName: String,
-    val userId: Int,
-    val isPinned: Boolean = true
+    val userId: Int
 )

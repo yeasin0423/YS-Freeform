@@ -3,7 +3,6 @@
 -dontwarn android.app.IActivityManager**
 -dontwarn android.app.IUserSwitchObserver**
 -dontwarn android.app.UserSwitchObserver**
--dontwarn android.app.prediction.**
 -dontwarn android.os.HandlerExecutor**
 -dontwarn android.os.ServiceManager**
 -dontwarn com.android.internal.policy.SystemBarUtils**
@@ -14,5 +13,4 @@
 -keep class com.ys.sidebar.ui.sidebar.SidebarSettingsViewModel$* { *; }
 -keepclassmembers class * {
     public void onUserSwitchComplete(int);
-    public void onTargetsAvailable(java.util.List);
 }

@@ -1,7 +1,6 @@
 package com.ys.sidebar.utils
 
 import android.app.Application
-import android.app.prediction.AppTarget
 import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
@@ -10,18 +9,11 @@ import android.os.UserHandle
 import android.util.Log
 import com.ys.sidebar.bean.SidebarAppInfo
 
-/**
- * Stable identity of an app entry, used to match entries between the pinned
- * list, the app suggestions and the settings app list.
- */
+/** Stable identity of an app entry, used to match entries between the pinned list and settings list. */
 fun appKey(packageName: String, activityName: String, userId: Int): String =
     "$userId/$packageName/$activityName"
 
 fun SidebarAppInfo.toKey(): String = appKey(packageName, activityName, userId)
-
-fun AppTarget.toAppKey(): String? = className?.let { className ->
-    appKey(packageName, className, user.hashCode())
-}
 
 fun Application.isResizeableActivity(component: ComponentName): Boolean {
     return runCatching {

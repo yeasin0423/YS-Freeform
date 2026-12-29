@@ -90,11 +90,10 @@ prompt is showing, the handle hides automatically so the prompt's Allow/Deny but
 clickable, and it returns as soon as the prompt closes. The launcher's home screen has a gear that
 opens its settings page.
 
-From the sidebar settings page you can enable the sidebar, pin or suggest apps (suggestions are
-off by default), and adjust the floating window size, sidebar panel size, panel icon size,
-sidebar handle size and three-finger swipe gesture. Sliders move in single-unit steps, update the
-displayed value while you drag, and save once the drag ends; the `-` and `+` buttons next to a
-value adjust it by one unit.
+From the sidebar settings page you can enable the sidebar, pin apps, and adjust the floating window
+size, sidebar panel size, panel icon size, sidebar handle size and three-finger swipe gesture.
+Sliders move in single-unit steps, update the displayed value while you drag, and save once the
+drag ends; the `-` and `+` buttons next to a value adjust it by one unit.
 
 ## ⚙️ Configuration
 
@@ -185,9 +184,8 @@ changes from the debug key to your release key, so old app data cannot be carrie
   Zygisk native library.
 - Installs or updates `com.ys.freeform` from `apps/core.apk` and `com.ys.sidebar` from
   `apps/sidebar.apk` when missing or when the bundled APK differs from the installed one.
-- Grants the `SYSTEM_ALERT_WINDOW` appop to both apps, and grants `WRITE_SECURE_SETTINGS`,
-  `INTERACT_ACROSS_USERS` and `PACKAGE_USAGE_STATS` (plus the usage-access appop) to the sidebar so
-  app suggestions work. If usage access is unavailable, the sidebar still opens without suggestions.
+- Grants the `SYSTEM_ALERT_WINDOW` appop to both apps, and grants `WRITE_SECURE_SETTINGS` and
+  `INTERACT_ACROSS_USERS` to the sidebar.
 - Allows background execution and activity for the sidebar and adds it to the battery
   optimization whitelist (unrestricted battery usage).
 - Starts the sidebar service as user 0. The `BOOT_COMPLETED` receiver remains as a secondary

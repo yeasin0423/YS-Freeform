@@ -8,6 +8,5 @@ data class SidebarAppInfo(
     val packageName: String,
     val activityName: String,
     val userId: Int,
-    var isPinned: Boolean = false,
-    var isPredicted: Boolean = false
+    var isPinned: Boolean = false
 )

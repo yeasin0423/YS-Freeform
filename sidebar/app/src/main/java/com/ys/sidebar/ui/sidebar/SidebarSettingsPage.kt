@@ -96,15 +96,6 @@ fun SidebarHomePage(
                 )
             }
             item {
-                SidebarSettingSwitch(
-                    title = stringResource(R.string.sidebar_predicted_apps),
-                    summary = stringResource(R.string.sidebar_predicted_apps_summary),
-                    isChecked = viewModel.isPredictedAppsEnabled(),
-                    enabled = viewModel.isEnabled,
-                    onCheckedChange = { viewModel.setPredictedAppsEnabled(it) }
-                )
-            }
-            item {
                 SettingsSectionHeader(stringResource(R.string.sidebar_app_setting_label))
             }
             items(
@@ -520,14 +511,8 @@ fun SidebarAppListItem(
     appInfo: SidebarAppInfo,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val predictedSummary = stringResource(R.string.sidebar_app_suggested_summary)
     ListItem(
         headlineContent = { Text(appInfo.label) },
-        supportingContent = {
-            if (appInfo.isPredicted) {
-                Text(predictedSummary)
-            }
-        },
         leadingContent = {
             Image(
                 painter = rememberDrawablePainter(appInfo.icon),
