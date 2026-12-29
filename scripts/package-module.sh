@@ -70,9 +70,9 @@ rm -rf "$OUT/server"
 cat > "$OUT/module.prop" <<'EOF'
 id=ys_freeform
 name=YS-Freeform
-version=4.5
-versionCode=45
-author=YS-Freeform contributors
+version=v4.6
+versionCode=46
+author=yeasin0423
 description=Standalone YS-Freeform freeform windowing for Android 16
 entrypoint=com.ys.freeform.server.ZygoteMain
 minSdkVersion=27

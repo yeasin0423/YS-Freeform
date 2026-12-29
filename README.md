@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yeasin0423/YS-Freeform/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/yeasin0423/YS-Freeform/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/version-4.5-blue?style=flat-square" alt="Version 4.5">
+  <a href="https://github.com/yeasin0423/YS-Freeform/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/yeasin0423/YS-Freeform/build.yml?branch=16.2&style=flat-square&label=build" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/version-4.6-blue?style=flat-square" alt="Version 4.6">
   <img src="https://img.shields.io/badge/Android-16-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 16">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-555555?style=flat-square" alt="ARM64">
   <img src="https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-555555?style=flat-square" alt="Magisk, KernelSU and APatch">
@@ -51,7 +51,7 @@ integration into a flashable Magisk / KernelSU / APatch module.
 | **Validated device** | Tecno Spark 8 Pro (KG8) on Android 16 QPR2 |
 | **Root managers** | Magisk with Zygisk, APatch with Zygisk Next, or KernelSU with a Zygisk provider |
 | **Injection** | Zygisk module loaded into `system_server` |
-| **Module version** | 4.5 (versionCode 45) |
+| **Module version** | 4.6 (versionCode 46) |
 | **Apps** | `com.ys.freeform` (core), `com.ys.sidebar` (sidebar) |
 | **Artifact** | `build/YS-Freeform-Magisk.zip` with unsigned release APKs |
 | **Signing** | Both APKs must be signed with your own release key |
@@ -120,9 +120,10 @@ Because these values live in the system settings provider, they survive app upda
 until changed. Removing the module clears every `Settings.Global` key beginning with
 `ys_freeform_` after Android has booted, so a reinstall starts from the built-in defaults.
 
-The sidebar's own `SharedPreferences` file (`config` in the sidebar app data) holds sidebar
-position, pinned apps and other launcher preferences; it is removed with the app's data when the
-sidebar is uninstalled.
+The sidebar's own state lives in its app data: sidebar enabled and handle position are stored in
+the `config` `SharedPreferences` file, and pinned apps are stored in the sidebar Room database
+(`database.db`). Uninstalling the module clears both through `pm clear` and explicit removal of
+the package data directories, so a reinstall starts without old sidebar state.
 
 Inspect or reset the shared settings from a root shell:
 
@@ -303,14 +304,17 @@ Remove the module in Magisk / APatch / KernelSU and reboot. When the root manage
 `/data/adb/service.d/ys-freeform-cleanup.sh`. The root manager runs that script later in the same
 boot after Android has started, so the package service is ready before the script:
 
-- uninstalls `com.ys.sidebar` and `com.ys.freeform`,
-- removes the sidebar from the battery whitelist,
+- force-stops and uninstalls `com.ys.sidebar` and `com.ys.freeform`,
+- clears both packages with `pm clear` and removes their `/data/data`, `/data/user/0` and
+  `/data/user_de/0` directories, including the sidebar `config` preferences and Room database,
+- removes both apps from the battery whitelist,
 - deletes every `Settings.Global` key beginning with `ys_freeform_`,
 - deletes `/data/system/ys_freeform` and `/data/adb/ys-freeform.log`.
 
 The cleanup script and its temporary `/data/adb/ys-freeform-uninstall.log` are removed once both
 packages are gone; if a package could not be removed, the script stays in `service.d` and retries on
-the next boot.
+the next boot. Installing the module again cancels any pending cleanup script, so it cannot remove
+a fresh install on boot.
 
 Some root managers do not run `uninstall.sh`. In that case, clean up manually from a root shell and
 reboot:
@@ -318,7 +322,13 @@ reboot:
 ```sh
 pm uninstall --user 0 com.ys.sidebar
 pm uninstall --user 0 com.ys.freeform
+pm clear --user 0 com.ys.sidebar 2>/dev/null || true
+pm clear --user 0 com.ys.freeform 2>/dev/null || true
+rm -rf /data/data/com.ys.sidebar /data/data/com.ys.freeform \
+  /data/user/0/com.ys.sidebar /data/user/0/com.ys.freeform \
+  /data/user_de/0/com.ys.sidebar /data/user_de/0/com.ys.freeform
 dumpsys deviceidle whitelist -com.ys.sidebar >/dev/null 2>&1 || true
+dumpsys deviceidle whitelist -com.ys.freeform >/dev/null 2>&1 || true
 
 settings list global | while IFS='=' read -r key value; do
   case "$key" in
