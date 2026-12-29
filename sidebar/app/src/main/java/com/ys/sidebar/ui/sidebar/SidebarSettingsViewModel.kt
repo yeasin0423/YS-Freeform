@@ -55,6 +55,7 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     val appListFlow: StateFlow<List<SidebarAppInfo>> =
         combine(_allApps, pinnedKeys) { apps, pinned ->
             apps.map { app -> app.copy(isPinned = app.toKey() in pinned) }
+                .sortedWith(appComparator)
         }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
