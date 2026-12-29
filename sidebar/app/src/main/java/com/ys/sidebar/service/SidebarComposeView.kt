@@ -27,7 +27,7 @@ import com.ys.sidebar.bean.AppInfo
 
 internal const val SIDEBAR_PANEL_PADDING_DP = 12
 
-private const val ICON_GAP_FRACTION = 0.14f
+private const val ICON_GAP_FRACTION = 0.16f
 
 @Composable
 fun SidebarComposeView(
