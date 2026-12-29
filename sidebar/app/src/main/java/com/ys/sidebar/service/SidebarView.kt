@@ -134,13 +134,11 @@ class SidebarView(
 
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
-            // A focusable window is touch-modal by default: its touchable region expands to
-            // the task and it swallows every outside touch. NOT_TOUCH_MODAL keeps the touchable
-            // region to the panel itself, and WATCH_OUTSIDE_TOUCH then delivers the first touch
-            // outside the panel as ACTION_OUTSIDE so the panel can dismiss immediately.
+            // Keep the panel touch-modal while open so a touch outside it is consumed by this
+            // window rather than passed through to the app behind it. The touch listener below
+            // dismisses the panel on that first outside touch without activating the underlying
+            // control.
             flags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                     LayoutParams.FLAG_HARDWARE_ACCELERATED
             format = PixelFormat.RGBA_8888
             // The panel slides in by moving its whole window. A system window animation would
@@ -154,9 +152,11 @@ class SidebarView(
         isShowing = true
 
         composeView.translationX = 0f
-        composeView.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE ||
-                event.action == MotionEvent.ACTION_UP
+        composeView.setOnTouchListener { view, event ->
+            if (isClosing) {
+                true
+            } else if (event.actionMasked == MotionEvent.ACTION_OUTSIDE ||
+                (event.actionMasked == MotionEvent.ACTION_DOWN && isOutside(view, event))
             ) {
                 removeView()
                 true
@@ -189,6 +189,10 @@ class SidebarView(
         val screenWidth = context.resources.displayMetrics.widthPixels
         return maxOf(screenWidth / 3, 200)
     }
+
+    private fun isOutside(view: View, event: MotionEvent): Boolean =
+        event.x < 0f || event.y < 0f ||
+                event.x >= view.width || event.y >= view.height
 
     private fun slidePanelIn(targetX: Int) {
         cancelSlideAnimation()
