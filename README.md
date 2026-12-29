@@ -268,7 +268,7 @@ system that does not preserve Unix permissions (for example some Windows tools),
 `module.prop` is reset to its clean description during early boot and then updated by `service.sh`
 after boot. Like HMA-OSS, the runtime status is prepended in brackets so the short module
 description stays visible, for example
-`[✅ Zygisk injected — YS-Freeform is working] Standalone YS-Freeform freeform windowing for Android 16`:
+`[✅ Zygisk injected — YS-Freeform is working] Standalone freeform windowing for Android 16 QPR2`:
 
 - `✅ Zygisk injected — YS-Freeform is working` — the system-server adapter and Binder service
   initialized successfully.
