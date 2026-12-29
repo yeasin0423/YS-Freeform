@@ -69,8 +69,11 @@ fun SidebarComposeView(
             item {
                 Box(
                     contentAlignment = Alignment.Center,
+                    // The All Apps glyph already has its own internal padding, so keep this row's
+                    // height at the glyph size instead of adding the full icon slot around it.
+                    // That makes the visible gap below it match the gap between pinned icons.
                     modifier = Modifier
-                        .size(iconSlot)
+                        .size(width = iconSlot, height = iconGlyph)
                         .clickable {
                             launchApp(viewModel.allAppActivity)
                         }
