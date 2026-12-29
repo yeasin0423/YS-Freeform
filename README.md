@@ -191,7 +191,7 @@ changes from the debug key to your release key, so old app data cannot be carrie
   optimization whitelist (unrestricted battery usage).
 - Starts the sidebar service as user 0. The `BOOT_COMPLETED` receiver remains as a secondary
   trigger, and the service is sticky.
-- Updates the module description with the current Zygisk injection status.
+- Prepends the current Zygisk injection status to the module description.
 
 ## 🛠️ Building and signing
 
@@ -266,7 +266,9 @@ system that does not preserve Unix permissions (for example some Windows tools),
 ## 🩺 Module status and logs
 
 `module.prop` is reset to its clean description during early boot and then updated by `service.sh`
-after boot with one of these values:
+after boot. Like HMA-OSS, the runtime status is prepended in brackets so the short module
+description stays visible, for example
+`[✅ Zygisk injected — YS-Freeform is working] Standalone YS-Freeform freeform windowing for Android 16`:
 
 - `✅ Zygisk injected — YS-Freeform is working` — the system-server adapter and Binder service
   initialized successfully.

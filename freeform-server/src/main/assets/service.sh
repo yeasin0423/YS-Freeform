@@ -31,6 +31,12 @@ set_status() {
         rm -f "$tmp" 2>/dev/null
         return 1
     fi
+    # Keep the short module description visible and prepend the runtime status,
+    # matching HMA-OSS's "[status] description" format.
+    module_description="$(sed -n 's/^description=//p' "$backup" 2>/dev/null | head -n 1 | tr -d '\r')"
+    if [ -n "$module_description" ]; then
+        status_text="[$status_text] $module_description"
+    fi
     printf 'description=%s\n' "$status_text" >> "$tmp"
     chmod 0644 "$tmp" 2>/dev/null
     mv -f "$tmp" "$MODDIR/module.prop" 2>/dev/null
