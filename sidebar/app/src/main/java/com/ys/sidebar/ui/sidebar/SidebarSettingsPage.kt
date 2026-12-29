@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -235,7 +236,8 @@ fun SidebarSettingsPage(
                             it.copy(panelIconSizeDp = size)
                         }
                     },
-                    onCommit = { viewModel.commitFreeformSettings() }
+                    onCommit = { viewModel.commitFreeformSettings() },
+                    emphasizeTitle = true
                 )
             }
 
@@ -406,7 +408,8 @@ fun SettingSlider(
     enabled: Boolean,
     onValueChange: (Int) -> Unit,
     onCommit: () -> Unit,
-    summary: String? = null
+    summary: String? = null,
+    emphasizeTitle: Boolean = false
 ) {
     var sliderValue by remember { mutableStateOf(value.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
@@ -437,7 +440,16 @@ fun SettingSlider(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                    style = if (emphasizeTitle) {
+                        MaterialTheme.typography.titleSmall
+                    } else {
+                        MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                    },
+                    color = if (emphasizeTitle) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Unspecified
+                    }
                 )
                 if (summary != null) {
                     Text(
