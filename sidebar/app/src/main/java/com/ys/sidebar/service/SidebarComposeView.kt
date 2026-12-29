@@ -2,6 +2,7 @@ package com.ys.sidebar.service
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
@@ -26,11 +27,7 @@ import com.ys.sidebar.bean.AppInfo
 
 internal const val SIDEBAR_PANEL_PADDING_DP = 12
 
-private const val ICON_WIDTH_FRACTION = 0.70f
-private const val ICONS_PER_HEIGHT = 3.5f
-private const val MIN_ICON_SIZE_DP = 32f
-private const val MAX_ICON_SIZE_DP = 64f
-private const val ICON_PADDING_FRACTION = 0.16f
+private const val ICON_GAP_FRACTION = 0.14f
 
 @Composable
 fun SidebarComposeView(
@@ -38,15 +35,19 @@ fun SidebarComposeView(
     launchApp: (AppInfo) -> Unit,
     dockRight: Boolean,
     panelWidthDp: Int,
-    panelHeightDp: Int,
+    panelIconSizeDp: Int,
     modifier: Modifier = Modifier
 ) {
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
-    val iconSize = minOf(
-        panelWidthDp * ICON_WIDTH_FRACTION,
-        panelHeightDp / ICONS_PER_HEIGHT
-    ).coerceIn(MIN_ICON_SIZE_DP, MAX_ICON_SIZE_DP).dp
-    val iconPadding = (iconSize.value * ICON_PADDING_FRACTION).dp
+    // The setting is the visible glyph size. Keep a proportional touch gap around it, but never
+    // let an oversized icon overflow the panel: both the glyph and its slot shrink to fit.
+    val requestedSlotDp = panelIconSizeDp * (1f + 2f * ICON_GAP_FRACTION)
+    val iconSlotDp = minOf(requestedSlotDp, panelWidthDp.toFloat()).coerceAtLeast(1f)
+    val iconGlyphDp = iconSlotDp / (1f + 2f * ICON_GAP_FRACTION)
+    val iconGapDp = iconGlyphDp * ICON_GAP_FRACTION
+    val iconSlot = iconSlotDp.dp
+    val iconGlyph = iconGlyphDp.dp
+    val iconGap = iconGapDp.dp
     val panelShape = RoundedCornerShape(
         topStart = if (dockRight) 16.dp else 0.dp,
         topEnd = if (dockRight) 0.dp else 16.dp,
@@ -72,18 +73,22 @@ fun SidebarComposeView(
     ) {
         LazyColumn(horizontalAlignment = Alignment.CenterHorizontally) {
             item {
-                Icon(
-                    painter = rememberDrawablePainter(
-                        drawable = viewModel.allAppActivity.icon
-                    ),
-                    contentDescription = viewModel.allAppActivity.label,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(iconSize)
-                        .padding(iconPadding)
+                        .size(iconSlot)
                         .clickable {
                             launchApp(viewModel.allAppActivity)
                         }
-                )
+                ) {
+                    Icon(
+                        painter = rememberDrawablePainter(
+                            drawable = viewModel.allAppActivity.icon
+                        ),
+                        contentDescription = viewModel.allAppActivity.label,
+                        modifier = Modifier.size(iconGlyph)
+                    )
+                }
             }
             itemsIndexed(sidebarAppList) { index, appInfo ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -91,22 +96,26 @@ fun SidebarComposeView(
                     if (!appInfo.isPinned && index > 0 && sidebarAppList[index - 1].isPinned) {
                         HorizontalDivider(
                             modifier = Modifier
-                                .width(iconSize)
-                                .padding(iconPadding)
+                                .width(iconGlyph)
+                                .padding(vertical = iconGap)
                         )
                     }
-                    Image(
-                        painter = rememberDrawablePainter(
-                            drawable = appInfo.icon
-                        ),
-                        contentDescription = appInfo.label,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(iconSize)
-                            .padding(iconPadding)
+                            .size(iconSlot)
                             .clickable {
                                 launchApp(appInfo)
                             }
-                    )
+                    ) {
+                        Image(
+                            painter = rememberDrawablePainter(
+                                drawable = appInfo.icon
+                            ),
+                            contentDescription = appInfo.label,
+                            modifier = Modifier.size(iconGlyph)
+                        )
+                    }
                 }
             }
         }

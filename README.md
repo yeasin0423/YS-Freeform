@@ -81,8 +81,8 @@ enabled by default and can be tuned or turned off from the sidebar settings:
 
 The sidebar runs as a persistent handle attached to the screen edge. Tap the handle or swipe
 inward from it to open the app picker, which docks flush against that edge and closes
-immediately when you touch outside it; the panel's app icons scale with its configured size.
-Hold and drag the handle to reposition it. The handle's
+immediately when you touch outside it. The panel's app icons have their own configurable size
+and are capped to fit when the panel is narrow. Hold and drag the handle to reposition it. The handle's
 touch window stays close to the drawn pill so taps on controls near the screen edge still reach
 the app underneath. Inward swipes in the system back-gesture band beside the handle are caught by
 the input filter and open the sidebar instead of navigating back. While a runtime permission
@@ -91,8 +91,8 @@ clickable, and it returns as soon as the prompt closes. The launcher's home scre
 opens its settings page.
 
 From the sidebar settings page you can enable the sidebar, pin or suggest apps (suggestions are
-off by default), and adjust the floating window size, sidebar panel size, sidebar handle size and
-three-finger swipe gesture.
+off by default), and adjust the floating window size, sidebar panel size, panel icon size,
+sidebar handle size and three-finger swipe gesture.
 
 ## ⚙️ Configuration
 
@@ -107,6 +107,7 @@ directly without a persistent Binder link.
 | Floating window height | `ys_freeform_window_height_percent` | `53` (%) | 20–95% |
 | Sidebar panel width | `ys_freeform_panel_width_dp` | `60` dp | 50–120 dp |
 | Sidebar panel height | `ys_freeform_panel_height_dp` | `150` dp | 120–500 dp |
+| Sidebar panel icon size | `ys_freeform_panel_icon_size_dp` | `32` dp | 24–64 dp |
 | Sidebar handle length | `ys_freeform_pill_height_dp` | `80` dp | 40–200 dp |
 | Sidebar handle thickness | `ys_freeform_pill_thickness_dp` | `5` dp | 3–16 dp |
 | Gesture launch toggle | `ys_freeform_gesture_enabled` | `1` (on) | `0` or `1` |

@@ -259,6 +259,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             layoutSettingsObserver
         )
         contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(FreeformSettings.KEY_PANEL_ICON_SIZE_DP),
+            false,
+            layoutSettingsObserver
+        )
+        contentResolver.registerContentObserver(
             Settings.Secure.getUriFor(BACK_GESTURE_SCALE_LEFT),
             false,
             layoutSettingsObserver

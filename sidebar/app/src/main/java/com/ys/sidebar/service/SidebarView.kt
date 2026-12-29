@@ -58,7 +58,7 @@ class SidebarView(
     private var isShowing = false
     private var isClosing = false
     private val panelWidthDpState = mutableStateOf(FreeformSettings.DEFAULT_PANEL_WIDTH_DP)
-    private val panelHeightDpState = mutableStateOf(FreeformSettings.DEFAULT_PANEL_HEIGHT_DP)
+    private val panelIconSizeDpState = mutableStateOf(FreeformSettings.DEFAULT_PANEL_ICON_SIZE_DP)
     private var disposed = false
     private var slideAnimator: ValueAnimator? = null
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -104,7 +104,7 @@ class SidebarView(
                         launchApp = { launchAppInFreeform(it) },
                         dockRight = sidebarPositionX >= 0,
                         panelWidthDp = panelWidthDpState.value,
-                        panelHeightDp = panelHeightDpState.value,
+                        panelIconSizeDp = panelIconSizeDpState.value,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -247,7 +247,7 @@ class SidebarView(
         val screenHeight = context.resources.displayMetrics.heightPixels
         val settings = FreeformSettings.read(context.contentResolver)
         panelWidthDpState.value = settings.panelWidthDp
-        panelHeightDpState.value = settings.panelHeightDp
+        panelIconSizeDpState.value = settings.panelIconSizeDp
         val panelWidth = dpToPx(settings.panelWidthDp + SIDEBAR_PANEL_PADDING_DP)
         val panelHeight = dpToPx(
             settings.panelHeightDp + SIDEBAR_PANEL_PADDING_DP * 2

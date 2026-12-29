@@ -21,6 +21,7 @@
     <string name="freeform_panel">Sidebar panel</string>
     <string name="freeform_panel_width">Panel width</string>
     <string name="freeform_panel_height">Panel height</string>
+    <string name="freeform_panel_icon_size">Icon size</string>
     <string name="freeform_pill">Sidebar handle</string>
     <string name="freeform_pill_height">Handle length</string>
     <string name="freeform_pill_thickness">Handle thickness</string>

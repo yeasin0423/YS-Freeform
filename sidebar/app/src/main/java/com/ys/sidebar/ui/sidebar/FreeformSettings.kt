@@ -22,6 +22,7 @@ data class FreeformSettings(
     val windowHeightPercent: Int = DEFAULT_WINDOW_HEIGHT_PERCENT,
     val panelWidthDp: Int = DEFAULT_PANEL_WIDTH_DP,
     val panelHeightDp: Int = DEFAULT_PANEL_HEIGHT_DP,
+    val panelIconSizeDp: Int = DEFAULT_PANEL_ICON_SIZE_DP,
     val pillHeightDp: Int = DEFAULT_PILL_HEIGHT_DP,
     val pillThicknessDp: Int = DEFAULT_PILL_THICKNESS_DP,
 ) {
@@ -36,6 +37,7 @@ data class FreeformSettings(
         const val KEY_WINDOW_HEIGHT_PERCENT = "ys_freeform_window_height_percent"
         const val KEY_PANEL_WIDTH_DP = "ys_freeform_panel_width_dp"
         const val KEY_PANEL_HEIGHT_DP = "ys_freeform_panel_height_dp"
+        const val KEY_PANEL_ICON_SIZE_DP = "ys_freeform_panel_icon_size_dp"
         const val KEY_PILL_HEIGHT_DP = "ys_freeform_pill_height_dp"
         const val KEY_PILL_THICKNESS_DP = "ys_freeform_pill_thickness_dp"
 
@@ -47,6 +49,7 @@ data class FreeformSettings(
         const val DEFAULT_WINDOW_HEIGHT_PERCENT = 53
         const val DEFAULT_PANEL_WIDTH_DP = 60
         const val DEFAULT_PANEL_HEIGHT_DP = 150
+        const val DEFAULT_PANEL_ICON_SIZE_DP = 32
         // The target display is 448 dpi (density 2.8): 80dp x 5dp is the old 224x14 pixel pill.
         const val DEFAULT_PILL_HEIGHT_DP = 80
         const val DEFAULT_PILL_THICKNESS_DP = 5
@@ -59,6 +62,7 @@ data class FreeformSettings(
         val HEIGHT_RANGE = 20..95
         val PANEL_WIDTH_RANGE = 50..120
         val PANEL_HEIGHT_RANGE = 120..500
+        val PANEL_ICON_SIZE_RANGE = 24..64
         val PILL_HEIGHT_RANGE = 40..200
         val PILL_THICKNESS_RANGE = 3..16
 
@@ -87,6 +91,9 @@ data class FreeformSettings(
             panelHeightDp = getInt(
                 resolver, KEY_PANEL_HEIGHT_DP, DEFAULT_PANEL_HEIGHT_DP
             ).coerceIn(PANEL_HEIGHT_RANGE),
+            panelIconSizeDp = getInt(
+                resolver, KEY_PANEL_ICON_SIZE_DP, DEFAULT_PANEL_ICON_SIZE_DP
+            ).coerceIn(PANEL_ICON_SIZE_RANGE),
             pillHeightDp = getInt(
                 resolver, KEY_PILL_HEIGHT_DP, DEFAULT_PILL_HEIGHT_DP
             ).coerceIn(PILL_HEIGHT_RANGE),
@@ -127,6 +134,10 @@ data class FreeformSettings(
                 Settings.Global.putInt(
                     resolver, KEY_PANEL_HEIGHT_DP,
                     settings.panelHeightDp.coerceIn(PANEL_HEIGHT_RANGE)
+                )
+                Settings.Global.putInt(
+                    resolver, KEY_PANEL_ICON_SIZE_DP,
+                    settings.panelIconSizeDp.coerceIn(PANEL_ICON_SIZE_RANGE)
                 )
                 Settings.Global.putInt(
                     resolver, KEY_PILL_HEIGHT_DP,

@@ -223,6 +223,23 @@ fun SidebarSettingsPage(
                     }
                 )
             }
+            item {
+                SettingSlider(
+                    title = stringResource(R.string.freeform_panel_icon_size),
+                    valueText = stringResource(
+                        R.string.freeform_dp_value, settings.panelIconSizeDp
+                    ),
+                    value = settings.panelIconSizeDp.toFloat(),
+                    valueRange = FreeformSettings.PANEL_ICON_SIZE_RANGE.toFloatRange(1f),
+                    steps = FreeformSettings.PANEL_ICON_SIZE_RANGE.stepCount(1f),
+                    enabled = canEdit,
+                    onValueChange = { size ->
+                        viewModel.updateFreeformSettings {
+                            it.copy(panelIconSizeDp = size)
+                        }
+                    }
+                )
+            }
 
             item {
                 SettingsSectionHeader(stringResource(R.string.freeform_pill))
