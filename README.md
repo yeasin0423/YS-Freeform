@@ -11,10 +11,10 @@
 
 <p align="center">
   <a href="https://github.com/yeasin0423/YS-Freeform/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/yeasin0423/YS-Freeform/build.yml?branch=16.2&style=flat-square&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/version-4.6-blue?style=flat-square" alt="Version 4.6">
+  <img src="https://img.shields.io/badge/version-4.7-blue?style=flat-square" alt="Version 4.7">
   <img src="https://img.shields.io/badge/Android-16%20QPR2-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 16 QPR2">
-  <img src="https://img.shields.io/badge/ABI-arm64--v8a-555555?style=flat-square" alt="ARM64">
-  <img src="https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-555555?style=flat-square" alt="Magisk, KernelSU and APatch">
+  <img src="https://img.shields.io/badge/ABI-arm64--v8a-orange?style=flat-square" alt="ARM64">
+  <img src="https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-purple?style=flat-square" alt="Magisk, KernelSU and APatch">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="GPL-3.0 license">
 </p>
 
@@ -34,8 +34,8 @@ LSPosed, privileged install, or overlay-window substitution.
   tapped to restore or dragged anywhere.
 - **Sidebar launcher** with a docked app panel, adjustable handle length/thickness, adjustable icon
   size and a settings entry from the launcher home screen.
-- **Live settings** stored in `Settings.Global`, with sliders that update while dragging and save
-  once on release. Defaults: window 60% × 53%, panel 60 × 150 dp, icon 32 dp.
+- **Live settings** stored in `Settings.Global`, adjusted with −/+ steppers. Defaults: window
+  60% × 53%, panel 60 × 150 dp, icon 32 dp.
 - **Rotation aware** windows and miniature.
 
 ## 📋 Requirements
@@ -50,11 +50,11 @@ LSPosed, privileged install, or overlay-window substitution.
 
 1. Download `YS-Freeform-Magisk.zip` from the **GitHub Releases** page.
 2. Flash it in Magisk, APatch or KernelSU, then reboot.
-3. Open **YS-Freeform Sidebar** once (or tap the module's **Action** button), enable the sidebar and
+3. Open **YS-Sidebar** once (or tap the module's **Action** button), enable the sidebar and
    configure it.
 
 **Upgrading from the 3.x priv-app module:** remove the old module, reboot, uninstall the old
-`com.ys.freeform` and `com.ys.sidebar` apps if still present, then flash the 4.6 module.
+`com.ys.freeform` and `com.ys.sidebar` apps if still present, then flash the 4.7 module.
 
 ## 🚀 What the module does at boot
 

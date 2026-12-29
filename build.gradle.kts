@@ -27,8 +27,8 @@ subprojects {
                 minSdk = androidMinSdkVersion
                 if (this is ApplicationDefaultConfig) {
                     targetSdk = androidTargetSdkVersion
-                    versionCode = 46
-                    versionName = "4.6"
+                    versionCode = 47
+                    versionName = "4.7"
                 }
             }
 
