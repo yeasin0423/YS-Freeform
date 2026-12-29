@@ -150,6 +150,23 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
         FreeformSettings.write(appContext.contentResolver, updated)
     }
 
+    /**
+     * Update the in-memory settings without writing Settings.Global. Sliders call this while
+     * dragging so the displayed value stays live without issuing a settings write per frame.
+     */
+    fun previewFreeformSettings(transform: (FreeformSettings) -> FreeformSettings) {
+        if (!isEnabled) return
+        val current = _freeformSettings.value
+        val updated = transform(current)
+        if (updated != current) _freeformSettings.value = updated
+    }
+
+    /** Persist the current in-memory settings after a slider drag or step finishes. */
+    fun commitFreeformSettings() {
+        if (!isEnabled) return
+        FreeformSettings.write(appContext.contentResolver, _freeformSettings.value)
+    }
+
     fun resetFreeformSettings() =
         updateFreeformSettings { FreeformSettings() }
 

@@ -92,7 +92,9 @@ opens its settings page.
 
 From the sidebar settings page you can enable the sidebar, pin or suggest apps (suggestions are
 off by default), and adjust the floating window size, sidebar panel size, panel icon size,
-sidebar handle size and three-finger swipe gesture.
+sidebar handle size and three-finger swipe gesture. Sliders move in single-unit steps, update the
+displayed value while you drag, and save once the drag ends; the `-` and `+` buttons next to a
+value adjust it by one unit.
 
 ## ⚙️ Configuration
 

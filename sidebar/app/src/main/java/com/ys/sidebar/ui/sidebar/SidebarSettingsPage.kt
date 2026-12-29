@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,20 +26,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.ys.sidebar.R
 import com.ys.sidebar.bean.SidebarAppInfo
 import com.ys.sidebar.utils.toKey
+import kotlin.math.roundToInt
 
 /**
  * The launcher entry: manage which apps are pinned to the sidebar. The floating window and
@@ -154,35 +161,31 @@ fun SidebarSettingsPage(
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_window_width),
-                    valueText = stringResource(
-                        R.string.freeform_percent_value, settings.windowWidthPercent
-                    ),
-                    value = settings.windowWidthPercent.toFloat(),
-                    valueRange = FreeformSettings.WIDTH_RANGE.toFloatRange(5f),
-                    steps = FreeformSettings.WIDTH_RANGE.stepCount(5f),
+                    value = settings.windowWidthPercent,
+                    valueRange = FreeformSettings.WIDTH_RANGE,
+                    valueText = { stringResource(R.string.freeform_percent_value, it) },
                     enabled = canEdit,
                     onValueChange = { width ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(windowWidthPercent = width)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_window_height),
-                    valueText = stringResource(
-                        R.string.freeform_percent_value, settings.windowHeightPercent
-                    ),
-                    value = settings.windowHeightPercent.toFloat(),
-                    valueRange = FreeformSettings.HEIGHT_RANGE.toFloatRange(5f),
-                    steps = FreeformSettings.HEIGHT_RANGE.stepCount(5f),
+                    value = settings.windowHeightPercent,
+                    valueRange = FreeformSettings.HEIGHT_RANGE,
+                    valueText = { stringResource(R.string.freeform_percent_value, it) },
                     enabled = canEdit,
                     onValueChange = { height ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(windowHeightPercent = height)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
 
@@ -192,52 +195,47 @@ fun SidebarSettingsPage(
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_panel_width),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.panelWidthDp
-                    ),
-                    value = settings.panelWidthDp.toFloat(),
-                    valueRange = FreeformSettings.PANEL_WIDTH_RANGE.toFloatRange(5f),
-                    steps = FreeformSettings.PANEL_WIDTH_RANGE.stepCount(5f),
+                    value = settings.panelWidthDp,
+                    valueRange = FreeformSettings.PANEL_WIDTH_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit,
                     onValueChange = { width ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(panelWidthDp = width)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_panel_height),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.panelHeightDp
-                    ),
-                    value = settings.panelHeightDp.toFloat(),
-                    valueRange = FreeformSettings.PANEL_HEIGHT_RANGE.toFloatRange(10f),
-                    steps = FreeformSettings.PANEL_HEIGHT_RANGE.stepCount(10f),
+                    value = settings.panelHeightDp,
+                    valueRange = FreeformSettings.PANEL_HEIGHT_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit,
                     onValueChange = { height ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(panelHeightDp = height)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_panel_icon_size),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.panelIconSizeDp
-                    ),
-                    value = settings.panelIconSizeDp.toFloat(),
-                    valueRange = FreeformSettings.PANEL_ICON_SIZE_RANGE.toFloatRange(1f),
-                    steps = FreeformSettings.PANEL_ICON_SIZE_RANGE.stepCount(1f),
+                    summary = stringResource(R.string.freeform_panel_icon_size_summary),
+                    value = settings.panelIconSizeDp,
+                    valueRange = FreeformSettings.PANEL_ICON_SIZE_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit,
                     onValueChange = { size ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(panelIconSizeDp = size)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
 
@@ -247,35 +245,31 @@ fun SidebarSettingsPage(
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_pill_height),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.pillHeightDp
-                    ),
-                    value = settings.pillHeightDp.toFloat(),
-                    valueRange = FreeformSettings.PILL_HEIGHT_RANGE.toFloatRange(5f),
-                    steps = FreeformSettings.PILL_HEIGHT_RANGE.stepCount(5f),
+                    value = settings.pillHeightDp,
+                    valueRange = FreeformSettings.PILL_HEIGHT_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit,
                     onValueChange = { height ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(pillHeightDp = height)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_pill_thickness),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.pillThicknessDp
-                    ),
-                    value = settings.pillThicknessDp.toFloat(),
-                    valueRange = FreeformSettings.PILL_THICKNESS_RANGE.toFloatRange(1f),
-                    steps = FreeformSettings.PILL_THICKNESS_RANGE.stepCount(1f),
+                    value = settings.pillThicknessDp,
+                    valueRange = FreeformSettings.PILL_THICKNESS_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit,
                     onValueChange = { thickness ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(pillThicknessDp = thickness)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
 
@@ -309,35 +303,31 @@ fun SidebarSettingsPage(
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_gesture_distance),
-                    valueText = stringResource(
-                        R.string.freeform_dp_value, settings.gestureDistanceDp
-                    ),
-                    value = settings.gestureDistanceDp.toFloat(),
-                    valueRange = FreeformSettings.DISTANCE_RANGE.toFloatRange(20f),
-                    steps = FreeformSettings.DISTANCE_RANGE.stepCount(20f),
+                    value = settings.gestureDistanceDp,
+                    valueRange = FreeformSettings.DISTANCE_RANGE,
+                    valueText = { stringResource(R.string.freeform_dp_value, it) },
                     enabled = canEdit && settings.gestureEnabled,
                     onValueChange = { distance ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(gestureDistanceDp = distance)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
                 SettingSlider(
                     title = stringResource(R.string.freeform_gesture_duration),
-                    valueText = stringResource(
-                        R.string.freeform_ms_value, settings.gestureDurationMs
-                    ),
-                    value = settings.gestureDurationMs.toFloat(),
-                    valueRange = FreeformSettings.DURATION_RANGE.toFloatRange(100f),
-                    steps = FreeformSettings.DURATION_RANGE.stepCount(100f),
+                    value = settings.gestureDurationMs,
+                    valueRange = FreeformSettings.DURATION_RANGE,
+                    valueText = { stringResource(R.string.freeform_ms_value, it) },
                     enabled = canEdit && settings.gestureEnabled,
                     onValueChange = { duration ->
-                        viewModel.updateFreeformSettings {
+                        viewModel.previewFreeformSettings {
                             it.copy(gestureDurationMs = duration)
                         }
-                    }
+                    },
+                    onCommit = { viewModel.commitFreeformSettings() }
                 )
             }
             item {
@@ -401,55 +391,107 @@ fun PointerCountSetting(
 }
 
 /**
- * A labeled slider that keeps its drag position locally and only writes the (snapped) value when
- * the user releases it, so dragging does not issue one Settings.Global write per pixel.
+ * A labeled continuous slider with single-unit steps. The thumb follows the finger smoothly while
+ * the displayed value snaps to whole units. [onValueChange] previews each change in memory and
+ * [onCommit] persists once when the drag or a +/- step finishes, so dragging does not issue one
+ * Settings.Global write per frame.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingSlider(
     title: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
+    value: Int,
+    valueRange: IntRange,
+    valueText: @Composable (Int) -> String,
     enabled: Boolean,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int) -> Unit,
+    onCommit: () -> Unit,
+    summary: String? = null
 ) {
-    var sliderValue by remember(value) { mutableStateOf(value) }
+    var sliderValue by remember { mutableStateOf(value.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    // Keep the local thumb position while dragging, but follow external changes (Reset, +/-).
+    LaunchedEffect(value) {
+        if (!dragging) {
+            sliderValue = value.coerceIn(valueRange.first, valueRange.last).toFloat()
+        }
+    }
+    val displayValue = sliderValue.roundToInt()
+        .coerceIn(valueRange.first, valueRange.last)
+
+    fun applyStep(delta: Int) {
+        val next = (displayValue + delta).coerceIn(valueRange.first, valueRange.last)
+        if (next == displayValue) return
+        sliderValue = next.toFloat()
+        onValueChange(next)
+        onCommit()
+    }
+
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                if (summary != null) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = { applyStep(-1) },
+                enabled = enabled && displayValue > valueRange.first,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text(text = "−", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            }
             Text(
-                text = valueText,
+                text = valueText(displayValue),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.widthIn(min = 64.dp)
             )
+            IconButton(
+                onClick = { applyStep(1) },
+                enabled = enabled && displayValue < valueRange.last,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text(text = "+", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            }
         }
         Slider(
-            value = sliderValue,
-            onValueChange = { sliderValue = it },
-            onValueChangeFinished = { onValueChange(sliderValue.toInt()) },
-            valueRange = valueRange,
-            steps = steps,
-            enabled = enabled
+            value = sliderValue.coerceIn(valueRange.first.toFloat(), valueRange.last.toFloat()),
+            onValueChange = { raw ->
+                dragging = true
+                val clamped = raw.coerceIn(
+                    valueRange.first.toFloat(),
+                    valueRange.last.toFloat()
+                )
+                sliderValue = clamped
+                onValueChange(clamped.roundToInt().coerceIn(valueRange.first, valueRange.last))
+            },
+            onValueChangeFinished = {
+                dragging = false
+                val snapped = sliderValue.roundToInt()
+                    .coerceIn(valueRange.first, valueRange.last)
+                sliderValue = snapped.toFloat()
+                onValueChange(snapped)
+                onCommit()
+            },
+            valueRange = valueRange.first.toFloat()..valueRange.last.toFloat(),
+            steps = 0,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
         )
     }
     HorizontalDivider()
-}
-
-/** Number of interior stops for a discrete range with [step] between values. */
-private fun IntRange.stepCount(step: Float): Int {
-    val intervals = ((last - first) / step).toInt()
-    return (intervals - 1).coerceAtLeast(0)
-}
-
-private fun IntRange.toFloatRange(step: Float): ClosedFloatingPointRange<Float> {
-    val snappedFirst = (first / step).toInt() * step
-    val snappedLast = (last / step).toInt() * step
-    return snappedFirst..snappedLast
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
