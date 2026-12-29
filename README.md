@@ -24,9 +24,6 @@ YS-Freeform is a standalone, root-based freeform windowing module for stock Andr
 injects a Zygisk system-server module and installs its UI as regular user apps — no custom ROM,
 LSPosed, privileged install, or overlay-window substitution.
 
-It is derived from [LMOFreeform](https://github.com/LibreMobileOS/LMOFreeform), which is based on
-[Mi-Freeform](https://github.com/sunshine0523/Mi-FreeForm/).
-
 ## ✨ Features
 
 - **Real freeform windows** backed by virtual displays, with floating maximize, minimize, close,
