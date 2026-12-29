@@ -90,6 +90,9 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
                 },
                 Context.RECEIVER_EXPORTED
             )
+            if (getSidebarEnabled()) {
+                startSidebarService()
+            }
         }
     }
 
@@ -138,10 +141,27 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     fun getSidebarEnabled(): Boolean =
         isEnabled && sp.getBoolean(SidebarService.SIDELINE, false)
 
-    fun setSidebarEnabled(enabled: Boolean) =
+    fun setSidebarEnabled(enabled: Boolean) {
         sp.edit {
             putBoolean(SidebarService.SIDELINE, enabled)
         }
+        if (enabled) {
+            startSidebarService()
+        }
+    }
+
+    /**
+     * Toggling the switch only changes the preference observed by a running service. Start the
+     * service here as well so enabling the sidebar works immediately after a fresh install,
+     * update, or force-stop when no boot receiver has started it yet.
+     */
+    private fun startSidebarService() {
+        runCatching {
+            appContext.startService(Intent(appContext, SidebarService::class.java))
+        }.onFailure {
+            logger.e("failed to start SidebarService", it)
+        }
+    }
 
     fun addPinnedApp(appInfo: SidebarAppInfo) {
         logger.d("addPinnedApp: $appInfo")

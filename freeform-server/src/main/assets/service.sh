@@ -149,6 +149,15 @@ if install_or_update "$SIDEBAR_PACKAGE" "$APPS_DIR/sidebar.apk" "$SIDEBAR_PACKAG
         log "WARNING: could not whitelist $SIDEBAR_PACKAGE from battery optimization"
     fi
 
+    # A freshly installed package is in the stopped state, which keeps its BOOT_COMPLETED
+    # receiver from running after the user unlocks the device and can make this immediate
+    # service start fail as well. Clear it before attempting to start the service.
+    if cmd package unstop --user 0 "$SIDEBAR_PACKAGE" >/dev/null 2>&1; then
+        log "Cleared stopped state for $SIDEBAR_PACKAGE"
+    else
+        log "WARNING: could not clear stopped state for $SIDEBAR_PACKAGE"
+    fi
+
     start_output="$(am start-service --user 0 -n "$SIDEBAR_PACKAGE/.service.SidebarService" 2>&1)"
     start_result=$?
     log "am start-service ($start_result): $(printf '%s' "$start_output" | tr '\n' ' ')"
