@@ -420,8 +420,10 @@ fun SettingSlider(
         .coerceIn(valueRange.first, valueRange.last)
 
     fun applyStep(delta: Int) {
-        val next = (displayValue + delta).coerceIn(valueRange.first, valueRange.last)
-        if (next == displayValue) return
+        // Read the live thumb value so quick repeated taps keep advancing before recomposition.
+        val current = sliderValue.roundToInt().coerceIn(valueRange.first, valueRange.last)
+        val next = (current + delta).coerceIn(valueRange.first, valueRange.last)
+        if (next == current) return
         sliderValue = next.toFloat()
         onValueChange(next)
         onCommit()
