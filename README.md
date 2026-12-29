@@ -48,50 +48,16 @@ It is derived from [LMOFreeform](https://github.com/LibreMobileOS/LMOFreeform), 
 | Platform | Android 16 QPR2, ARM64 (validated on Tecno Spark 8 Pro / KG8) |
 | Root manager | Magisk with Zygisk, APatch with Zygisk Next, or KernelSU with a Zygisk provider |
 | Apps | `com.ys.freeform` (core) and `com.ys.sidebar` (sidebar) |
-| Signing | Both release APKs must be signed with the same key |
 
 ## 📦 Installation
 
-1. Download the `ys-freeform-magisk` artifact from **Actions → Build YS-Freeform → Run workflow**.
-2. Sign both unsigned APKs inside `YS-Freeform-Magisk.zip` with the same key (see below).
-3. Flash the signed zip in Magisk, APatch or KernelSU, then reboot.
-4. Open **YS-Freeform Sidebar** once (or tap the module's **Action** button), enable the sidebar and
+1. Download `YS-Freeform-Magisk.zip` from the **GitHub Releases** page.
+2. Flash it in Magisk, APatch or KernelSU, then reboot.
+3. Open **YS-Freeform Sidebar** once (or tap the module's **Action** button), enable the sidebar and
    configure it.
 
 **Upgrading from the 3.x priv-app module:** remove the old module, reboot, uninstall the old
-`com.ys.freeform` and `com.ys.sidebar` apps if still present, then flash the signed 4.6 module.
-
-## 🛠️ Build and sign
-
-The manual GitHub Actions workflow builds release variants of the core app, system-server module
-and sidebar, then packages `build/YS-Freeform-Magisk.zip`. The zip contains two **unsigned** APKs:
-`apps/core.apk` and `apps/sidebar.apk`. The system-server code ships only as dex and native library.
-
-Sign both APKs with the same key:
-
-```sh
-keytool -genkeypair -keystore ys-freeform-release.jks -alias ysfreeform \
-  -keyalg RSA -keysize 4096 -validity 10000
-
-unzip YS-Freeform-Magisk.zip -d ys-freeform
-
-for apk in core sidebar; do
-  apksigner sign --ks ys-freeform-release.jks --ks-key-alias ysfreeform \
-    --v4-signing-enabled false \
-    --out "ys-freeform/apps/$apk.apk.signed" "ys-freeform/apps/$apk.apk"
-  mv "ys-freeform/apps/$apk.apk.signed" "ys-freeform/apps/$apk.apk"
-done
-
-apksigner verify --print-certs ys-freeform/apps/core.apk
-apksigner verify --print-certs ys-freeform/apps/sidebar.apk
-```
-
-Repack, keeping executable bits on the `*.sh` files:
-
-```sh
-cd ys-freeform
-zip -r ../YS-Freeform-Magisk-signed.zip . -x '*.idsig'
-```
+`com.ys.freeform` and `com.ys.sidebar` apps if still present, then flash the 4.6 module.
 
 ## 🚀 What the module does at boot
 
@@ -131,8 +97,6 @@ pending cleanup.
 
 ## ⚠️ Notes
 
-- Both APKs must be signed with the same key because the sidebar uses a signature-level permission
-  from the core app.
 - The apps run as normal user apps; `INTERACT_ACROSS_USERS` is optional.
 - Zygisk provider detection is best-effort; unrecognized providers may report as not enabled when
   injection did not succeed.
