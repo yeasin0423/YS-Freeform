@@ -19,178 +19,30 @@
 package com.ys.sidebar.utils
 
 import android.util.Log
-import java.io.IOException
-import java.util.Locale
-import java.util.logging.FileHandler
-import java.util.logging.Logger
-import java.util.logging.SimpleFormatter
 
 const val MAIN_TAG = "YSFreeformSidebar"
 
-class Logger {
-    private val TAG: String
-    private val LOGGER: Logger?
+class Logger(tag: String) {
+    private val tag = "$MAIN_TAG/$tag"
 
-    constructor(TAG: String) {
-        this.TAG = "${MAIN_TAG}/${TAG}"
-        LOGGER = null
-    }
+    private fun isLoggable(level: Int): Boolean =
+        Log.isLoggable(MAIN_TAG, level) || Log.isLoggable(tag, level)
 
-    constructor(TAG: String, file: String?) {
-        this.TAG = TAG
-        LOGGER = Logger.getLogger(TAG)
-        try {
-            val fh = FileHandler(file)
-            fh.formatter = SimpleFormatter()
-            LOGGER.addHandler(fh)
-        } catch (e: IOException) {
-            e.printStackTrace()
+    private fun println(priority: Int, msg: String?) {
+        if (isLoggable(priority)) {
+            Log.println(priority, tag, msg ?: "null")
         }
     }
 
-    fun isLoggable(tag: String?, level: Int): Boolean {
-        return Log.isLoggable(MAIN_TAG, level) || Log.isLoggable(tag, level)
-    }
+    fun d(msg: String?) = println(Log.DEBUG, msg)
 
-    fun v(msg: String?) {
-        if (isLoggable(TAG, Log.VERBOSE)) {
-            println(Log.VERBOSE, msg)
-        }
-    }
+    fun w(msg: String?) = println(Log.WARN, msg)
 
-    fun v(fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.VERBOSE)) {
-            println(Log.VERBOSE, String.format(Locale.ENGLISH, fmt!!, *args))
-        }
-    }
-
-    fun v(msg: String, tr: Throwable?) {
-        if (isLoggable(TAG, Log.VERBOSE)) {
-            println(
-                Log.VERBOSE, """
-     $msg
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun d(msg: String?) {
-        if (isLoggable(TAG, Log.DEBUG)) {
-            println(Log.DEBUG, msg)
-        }
-    }
-
-    fun d(fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.DEBUG)) {
-            println(Log.DEBUG, String.format(Locale.ENGLISH, fmt!!, *args))
-        }
-    }
-
-    fun d(msg: String, tr: Throwable?) {
-        if (isLoggable(TAG, Log.DEBUG)) {
-            println(
-                Log.DEBUG, """
-     $msg
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun i(msg: String?) {
-        if (isLoggable(TAG, Log.INFO)) {
-            println(Log.INFO, msg)
-        }
-    }
-
-    fun i(fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.INFO)) {
-            println(Log.INFO, String.format(Locale.ENGLISH, fmt!!, *args))
-        }
-    }
-
-    fun i(msg: String, tr: Throwable?) {
-        if (isLoggable(TAG, Log.INFO)) {
-            println(
-                Log.INFO, """
-     $msg
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun w(msg: String?) {
-        if (isLoggable(TAG, Log.WARN)) {
-            println(Log.WARN, msg)
-        }
-    }
-
-    fun w(fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.WARN)) {
-            println(Log.WARN, String.format(Locale.ENGLISH, fmt!!, *args))
-        }
-    }
-
-    fun w(tr: Throwable?, fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.WARN)) {
-            println(
-                Log.WARN, """
-     ${String.format(Locale.ENGLISH, fmt!!, *args)}
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun w(msg: String, tr: Throwable?) {
-        if (isLoggable(TAG, Log.WARN)) {
-            println(
-                Log.WARN, """
-     $msg
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun e(msg: String?) {
-        if (isLoggable(TAG, Log.ERROR)) {
-            println(Log.ERROR, msg)
-        }
-    }
-
-    fun e(fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.ERROR)) {
-            println(Log.ERROR, String.format(Locale.ENGLISH, fmt!!, *args))
-        }
-    }
+    fun e(msg: String?) = println(Log.ERROR, msg)
 
     fun e(msg: String, tr: Throwable?) {
-        if (isLoggable(TAG, Log.ERROR)) {
-            println(
-                Log.ERROR, """
-     $msg
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
+        if (isLoggable(Log.ERROR)) {
+            Log.println(Log.ERROR, tag, "$msg\n${Log.getStackTraceString(tr)}")
         }
-    }
-
-    fun e(tr: Throwable?, fmt: String?, vararg args: Any?) {
-        if (isLoggable(TAG, Log.ERROR)) {
-            println(
-                Log.ERROR, """
-     ${String.format(Locale.ENGLISH, fmt!!, *args)}
-     ${Log.getStackTraceString(tr)}
-     """.trimIndent()
-            )
-        }
-    }
-
-    fun println(priority: Int, msg: String?): Int {
-        LOGGER?.info(msg)
-        return Log.println(priority, TAG, msg!!)
     }
 }

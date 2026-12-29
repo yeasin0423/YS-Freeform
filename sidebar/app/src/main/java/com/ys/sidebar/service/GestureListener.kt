@@ -29,7 +29,6 @@ class GestureListener(
     }
 
     companion object {
-        private const val TAG = "GestureListener"
         private const val LONG_PRESS_MS = 500L
     }
 
